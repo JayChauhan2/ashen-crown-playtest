@@ -1,3 +1,4 @@
+import { createCourts } from './courts';
 import { capitals } from './kingdoms';
 import { STATS } from './data';
 import type { GameEvent, Kind, Owner, Pos, Side, SiteKind, State, Unit } from './types';
@@ -52,6 +53,7 @@ export function createState(seed = 7, options: Partial<State['options']> = {}): 
     grievance: 0,
     pact: null,
     draft: null,
+    courts: createCourts(),
     agreements: [],
     proposal: null,
     truceReady: 0,

@@ -1,3 +1,5 @@
+import { accessionError } from './accession';
+import { bargain, regions, rulers, exchange, describeCourt, type Audience } from './courts';
 import { describe, restricted, sign, tickAgreements, validate } from './treaties';
 import { annex } from './kingdoms';
 import { rivalOrders } from '../ai/rival';
@@ -34,6 +36,75 @@ export function command(s: State, side: Side, c: Command, record = true): string
     c = { ...c, pos: { x: c.pos.x, z: c.pos.z } };
   if (record) s.journal.push({ tick: s.tick, side, command: structuredClone(c) });
   const keep = s.sites.find((t) => t.owner === side && t.kind === 'keep');
+  const speak = (audience: Audience, side: Side, text: string, speaker?: keyof typeof rulers) =>
+    emit(s, { type: 'speech', audience, side, speaker, text: text.slice(0, 800) });
+  if (c.type === 'court-sign' || c.type === 'court-decline') {
+    if (side !== 'player' || !regions.includes(c.audience)) return 'Unknown signatory.';
+    const court = s.courts[c.audience],
+      draft = court.draft;
+    if (!draft || draft.id !== c.id || s.tick >= draft.expires) return 'That draft has expired.';
+    if (c.type === 'court-sign') {
+      const error = exchange(s, c.audience, draft.terms, true);
+      if (error) return error;
+      court.relations = Math.min(85, court.relations + 5);
+    }
+    court.draft = null;
+    speak(
+      c.audience,
+      'player',
+      c.type === 'court-sign' ? 'I sign these terms.' : 'I decline these terms.',
+    );
+    if (c.type === 'court-sign')
+      speak(c.audience, 'enemy', 'The exchange is complete.', c.audience);
+    return null;
+  }
+  if (c.type === 'court-letter') {
+    const id = c.audience;
+    if (
+      side !== 'enemy' ||
+      (id !== 'all' && !regions.includes(id)) ||
+      typeof c.message !== 'string' ||
+      !Array.isArray(c.replies) ||
+      !c.replies.length ||
+      c.replies.length > 6 ||
+      !Array.isArray(c.terms) ||
+      c.terms.length > 8 ||
+      new Set(c.replies.map((r) => r?.speaker)).size !== c.replies.length ||
+      c.replies.some(
+        (r) =>
+          !r ||
+          !Object.hasOwn(rulers, r.speaker) ||
+          typeof r.reply !== 'string' ||
+          (id !== 'all' && r.speaker !== id),
+      ) ||
+      (id === 'all' && (c.terms.length || c.replies.length !== Object.keys(rulers).length))
+    )
+      return 'Invalid audience or letter.';
+    speak(id, 'player', c.message);
+    if (id === 'all') {
+      for (const r of c.replies) speak(id, 'enemy', r.reply, r.speaker);
+      return null;
+    }
+    const court = s.courts[id];
+    let terms = c.terms,
+      reply = c.replies[0].reply;
+    if (terms.length) {
+      const error = exchange(s, id, terms);
+      const decision = error ? { terms: [], reply: error } : bargain(s, id, terms);
+      if (decision) ({ terms, reply } = decision);
+      court.draft = terms.length
+        ? { id: s.nextId++, terms: structuredClone(terms), expires: s.tick + 900 }
+        : null;
+    } else if (c.withdraw) court.draft = null;
+    speak(id, 'enemy', reply, id);
+    if (terms.length)
+      emit(s, {
+        type: 'terms',
+        audience: id,
+        text: terms.map((t) => describeCourt(t, id)).join(' · '),
+      });
+    return null;
+  }
   if (c.type === 'sign') return side === 'player' ? sign(s, c.id, command) : 'Only you can sign.';
   if (c.type === 'dismiss-draft') {
     if (side !== 'player') return 'Only you can decline.';
@@ -56,6 +127,17 @@ export function command(s: State, side: Side, c: Command, record = true): string
         s.draft = null;
         say(s, error + ' Send revised terms.');
         return null;
+      }
+      const ruling = s.options.legacyLetters ? undefined : bargain(s, 'veyra', c.terms);
+      if (ruling) {
+        if (!ruling.terms.length || validate(s, ruling.terms)) {
+          s.draft = null;
+          say(s, ruling.reply);
+          return null;
+        }
+        c = { ...c, ...ruling };
+      } else if (c.terms.some((t) => t.op === 'transfer')) {
+        c = { ...c, reply: 'These terms suit my army. Send your seal when you are ready.' };
       }
       s.draft = { id: s.nextId++, expires: s.tick + 900, terms: structuredClone(c.terms) };
       s.proposal = null;
@@ -152,11 +234,6 @@ export function command(s: State, side: Side, c: Command, record = true): string
   if (c.type === 'charter' || c.type === 'envoy') {
     if (c.type === 'charter' && restricted(s, 'limit-building', side, c.kind))
       return 'Construction is suspended by treaty.';
-    if (
-      c.type === 'envoy' &&
-      (restricted(s, 'protect', side, c.site) || restricted(s, 'peace', side, 'both'))
-    )
-      return 'Your treaty protects that capital.';
     const seat = s.sites.find((t) => t.id === c.site && t.kind === 'seat');
     if (!seat) return 'Choose a kingdom capital.';
     if (c.type === 'charter') {
@@ -176,16 +253,16 @@ export function command(s: State, side: Side, c: Command, record = true): string
       });
       return null;
     }
-    if (seat.owner !== 'neutral' || s.pact || seat.capture > 0)
-      return 'Only an independent capital at peace can join.';
-    if (s.units.some((u) => u.side !== side && distance(u, seat) < 10))
-      return 'A rival company is guarding this capital.';
+    const issue = accessionError(s, side, seat);
+    if (issue) return issue;
     if (s.gold[side] < 150 || s.timber[side] < 20)
       return 'An alliance costs 150 gold and 20 timber.';
     s.gold[side] -= 150;
     s.spent[side] += 150;
     s.timber[side] -= 20;
     seat.owner = side;
+    const court = s.courts[seat.id as keyof typeof s.courts];
+    court.relations = side === 'player' ? 70 : 35;
     annex(seat, s.sites);
     emit(s, {
       type: 'capture',
@@ -581,7 +658,14 @@ function sitesTick(s: State) {
       Math.min(1.5, 0.75 + nearby.length * 0.25);
     if (site.capture >= 8) {
       site.owner = side;
-      if (site.kind === 'seat') annex(site, s.sites);
+      if (site.kind === 'seat') {
+        annex(site, s.sites);
+        const court = s.courts[site.id as keyof typeof s.courts];
+        court.relations = Math.max(
+          15,
+          Math.min(85, court.relations + (side === 'player' ? -22 : 5)),
+        );
+      }
       site.capture = 0;
       site.capturing = null;
       s.gold[side] += 20;
@@ -604,6 +688,8 @@ export function step(s: State, ticks = 1): State {
   for (let i = 0; i < ticks && !s.winner; i++) {
     s.tick++;
     diplomacyTick(s);
+    for (const court of Object.values(s.courts))
+      if (court.draft && s.tick >= court.draft.expires) court.draft = null;
     if (s.draft && s.tick >= s.draft.expires) {
       s.draft = null;
       say(s, 'My seal has expired on that draft.');
@@ -646,14 +732,14 @@ export function step(s: State, ticks = 1): State {
   return s;
 }
 export type Replay = {
-  version: 3;
+  version: 3 | 4;
   seed: number;
   options: State['options'];
   ticks: number;
   commands: State['journal'];
 };
 export const exportReplay = (s: State): Replay => ({
-  version: 3,
+  version: 4,
   seed: s.seed,
   options: s.options,
   ticks: s.tick,
@@ -664,7 +750,7 @@ export function replay(data: Replay): State {
   if (Number(data.version) === 1)
     throw new Error('River map replays require the original build (5a898e6).');
   if (
-    data.version !== 3 ||
+    (data.version !== 3 && data.version !== 4) ||
     !Number.isInteger(data.ticks) ||
     data.ticks < 0 ||
     data.ticks > LIMIT ||
@@ -672,7 +758,10 @@ export function replay(data: Replay): State {
     data.commands.length > 50000
   )
     throw new Error('Invalid replay.');
-  const s = createState(data.seed, data.options);
+  const s = createState(
+    data.seed,
+    data.version === 3 ? { ...data.options, legacyLetters: true } : data.options,
+  );
   let index = 0;
   for (let tick = 0; tick <= data.ticks; tick++) {
     while (data.commands[index]?.tick === tick) {

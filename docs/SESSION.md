@@ -19,7 +19,7 @@ The DEV-only `window.__ASHEN__` exposes snapshots, real commands, stepping, sele
 - Canonicalize positions in command/event records; never retain references to a building queue in an event.
 - Resolve damage together from positions at tick start. Sequential movement/damage created side advantage.
 - Local Qwen2.5 7B reads correspondence and proposes compound treaties. Qwen2.5 1.5B periodically chooses a tactical focus. Accepted choices enter the replay journal. The referee supplies exact treaty terms.
-- The Five Kingdoms uses replay format 3. Build f63e17d runs format 2. Check out 5a898e6 separately to play river-map recordings.
+- The Five Kingdoms writes replay format 4 for the six courts and troop exchanges. Format 3 loads with its original letter-pricing rules. Build f63e17d runs format 2. Check out 5a898e6 separately to play river-map recordings.
 - A ceasefire cannot be chained for free indefinitely. There is a 45-second post-agreement cooldown. A new agreement cannot erase an existing promise.
 - The dead commander is recruitable through Recall Commander.
 - Tactical pause does not block orders. Opening help pauses the fight.

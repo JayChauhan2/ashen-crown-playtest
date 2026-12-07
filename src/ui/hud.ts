@@ -1,3 +1,5 @@
+import { portraitGallery } from './audience';
+import { rulers, courtStatus, describeCourt, type Audience, type Region } from '../sim/courts';
 import { describe } from '../sim/treaties';
 import { atlasMarkup, atlasDetail } from './atlas';
 import { capitals, district } from '../sim/kingdoms';
@@ -38,11 +40,15 @@ export type Actions = {
 };
 export class HUD {
   readonly root: HTMLDivElement;
+  private portraits: ReturnType<typeof portraitGallery>;
   private minimap: HTMLCanvasElement;
   private log: HTMLElement;
   private selection: HTMLElement;
   private region = 'glasscourt';
   private inspected?: string;
+  audience: Audience = 'veyra';
+  private renderedAudience?: Audience;
+  private unsent = new Map<Audience, string>();
   private lastEvent = 0;
   private selectionKey = '';
   private lastToast = 0;
@@ -63,7 +69,16 @@ export class HUD {
       <div id="pact" class="pact" hidden></div>
       <section class="map-panel"><div class="panel-heading"><span>THE REALM</span><button id="home" title="Focus your keep (H)">${token('home')}</button></div><canvas id="minimap" width="376" height="244" aria-label="Minimap. Click to move the camera."></canvas><div class="map-foot"><span id="army-count">4 / 18 squads</span><button id="all" title="Select army (Tab)">ARMY ↗</button></div></section>
       <section class="command-panel"><div id="selection" class="selection"><span class="selection-empty">Select a squad to give orders</span><button id="select-commander">COMMANDER <kbd>C</kbd></button></div><div class="recruit-heading"><span>REINFORCEMENTS</span><small id="queue-status">From Dawn Keep</small></div><div class="recruits">${(['warden', 'kiln', 'moth'] as Kind[]).map((kind, i) => `<button data-recruit="${kind}" title="${STATS[kind].description} ${price(kind)}">${icon(kind)}<span>${STATS[kind].name}<em class="unit-role">${{ warden: 'Siege & field camps', kiln: 'Ranged area damage', moth: 'Fast capture', commander: 'Heals nearby allies' }[kind]}</em><small>${price(kind)} <kbd>${['Q', 'W', 'E'][i]}</kbd></small></span></button>`).join('')}</div><div id="queue" class="queue"></div></section>
-      <section class="chat-panel collapsed"><button class="chat-heading" id="chat-toggle" aria-expanded="false"><span class="queen-avatar">${token('crown')}</span><span><b>QUEEN VEYRA</b><small id="queen-mood">Watchful · local rival</small></span><em>−</em></button><div class="chat-body"><div id="courier" role="status" hidden>A pigeon carries your letter…</div><div id="chat-log" class="chat-log" aria-live="polite" aria-label="Conversation"></div><div id="proposal" class="proposal" hidden></div><details id="sealed" hidden><summary>Signed terms</summary><div id="signed-terms"></div></details><form id="chat-form"><label class="sr-only" for="message">Message the queen</label><input id="message" maxlength="800" placeholder="Write to Veyra · Enter to send" autocomplete="off"/></form></div></section>
+      <section class="chat-panel collapsed"><button class="chat-heading" id="chat-toggle" aria-expanded="false"><span class="queen-avatar"><img id="royal-face" src="/rulers/veyra.webp" alt=""/></span><span><b id="ruler-name">QUEEN VEYRA</b><small id="queen-mood">Watchful · local rival</small></span><em>−</em></button><div class="chat-body"><label class="address">Write to <select id="audience"><option value="all">All rulers · public council</option>${Object.entries(
+        rulers,
+      )
+        .map(
+          ([id, r]) =>
+            `<option value="${id}" ${id === 'veyra' ? 'selected' : ''}>${r.name} · ${r.realm}</option>`,
+        )
+        .join(
+          '',
+        )}</select></label><button id="meet-ruler" title="View the ruler in 3D">View ruler ↗</button><div id="courier" role="status" hidden>A pigeon carries your letter…</div><div id="chat-log" class="chat-log" aria-live="polite" aria-label="Conversation"></div><div id="proposal" class="proposal" hidden></div><details id="sealed" hidden><summary>Signed terms</summary><div id="signed-terms"></div></details><form id="chat-form"><label class="sr-only" for="message">Message the queen</label><input id="message" maxlength="800" placeholder="Write to Veyra · Enter to send" autocomplete="off"/></form></div></section>
       <div id="mode-hint" class="mode-hint" hidden></div>
       <div id="drag-box" class="drag-box" hidden></div>
       <div id="pause-screen" class="pause-screen" hidden><div><span class="eyebrow">THE BATTLE WAITS</span><h2>Take a breath.</h2><button id="resume" class="primary">RESUME BATTLE</button><button id="save-replay">SAVE REPLAY</button><button id="restart-pause">NEW BATTLE</button></div></div>
@@ -71,6 +86,10 @@ export class HUD {
       <div id="ending" class="modal ending" hidden></div>
       <div id="title-screen" class="title-screen"><div class="title-copy"><span class="eyebrow">THE FIVE KINGDOMS</span><h1>ASHEN<br/><em>CROWN</em></h1><div class="title-rule"></div><p class="title-description">Take three kingdoms and hold them for 45 seconds,<br/>or bring down the rival keep.</p><button id="learn" class="primary">Learn to play <span>↗</span></button><small class="practice-note">Practice while Veyra holds fire.</small><button id="begin" class="direct-battle">ENTER THE REALM <span>↗</span></button></div></div>
     `;
+    this.portraits = portraitGallery(this.root);
+    this.$('#meet-ruler').onclick = () => {
+      if (this.audience !== 'all') void this.portraits.open(this.audience);
+    };
     this.minimap = this.$('#minimap');
     this.log = this.$('#chat-log');
     this.selection = this.$('#selection');
@@ -146,6 +165,36 @@ export class HUD {
     on('#coach button', () => {
       this.$('#coach').hidden = true;
     });
+    const address = this.$<HTMLSelectElement>('#audience');
+    const changeRecipient = (id: Audience) => {
+      const input = this.$<HTMLInputElement>('#message');
+      this.unsent.set(this.audience, input.value);
+      this.audience = id;
+      address.value = id;
+      input.value = this.unsent.get(id) ?? '';
+      input.placeholder =
+        id === 'all' ? 'Write to all six rulers…' : 'Write to ' + rulers[id].name + '…';
+      this.$('label[for="message"]').textContent =
+        id === 'veyra' ? 'Message the queen' : input.placeholder;
+      this.$('#royal-face').setAttribute(
+        'src',
+        id === 'all' ? '/companies/crown.png' : '/rulers/' + id + '.webp',
+      );
+      this.$('#ruler-name').textContent = id === 'all' ? 'Council of rulers' : rulers[id].name;
+      this.$('#proposal').hidden = true;
+      this.$('#meet-ruler').hidden = id === 'all';
+    };
+    address.addEventListener('change', () => changeRecipient(address.value as Audience));
+    on('#atlas-write', () => {
+      if (address.disabled) {
+        this.toast('Wait for your courier to return.');
+        return;
+      }
+      this.$('#atlas').hidden = true;
+      changeRecipient(this.region as Region);
+      if (this.$('.chat-panel').classList.contains('collapsed')) this.$('#chat-toggle').click();
+      this.$('#message').focus();
+    });
     on('#chat-toggle', () => {
       const panel = this.$('.chat-panel');
       panel.classList.toggle('collapsed');
@@ -182,7 +231,7 @@ export class HUD {
     this.$('#chat-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = this.$<HTMLInputElement>('#message');
-      if (input.value.trim()) {
+      if (!input.readOnly && input.value.trim()) {
         actions.send({ type: 'chat', text: input.value.trim() });
         input.value = '';
       }
@@ -209,6 +258,7 @@ export class HUD {
       this.log.append(note);
       this.log.scrollTop = this.log.scrollHeight;
     } else this.log.querySelector('.pending-letter')?.remove();
+    this.$<HTMLSelectElement>('#audience').disabled = busy;
     this.$('#courier').hidden = !busy;
     this.$<HTMLInputElement>('#message').readOnly = busy;
   }
@@ -310,14 +360,16 @@ export class HUD {
     set('#army-count', `${s.units.filter((u) => u.side === 'player').length} / ${ARMY_CAP} squads`);
     set(
       '#queen-mood',
-      `${s.grievance > 30 ? 'Vengeful' : s.trust > 65 ? 'Respectful' : s.trust < 35 ? 'Distrustful' : 'Watchful'} · local rival`,
+      this.audience === 'all'
+        ? 'Public · six rulers'
+        : courtStatus(s, this.audience).mood + ' · ' + rulers[this.audience].realm,
     );
     this.$('#pause-screen').hidden = !paused || !this.ready || !!s.winner;
     if (performance.now() - this.lastToast > 4500) this.$('#notice').hidden = true;
     if (s.journal.some((e) => e.command.type === 'order')) this.$('#coach').hidden = true;
     const pact = this.$('#pact');
     pact.hidden = !s.pact && !s.agreements.length;
-    this.$('#sealed').hidden = !s.agreements.length;
+    this.$('#sealed').hidden = this.audience !== 'veyra' || !s.agreements.length;
     if (s.agreements.length) {
       const terms = s.agreements.flatMap((a) => a.terms);
       const only = terms.length === 1 ? terms[0] : undefined;
@@ -376,13 +428,22 @@ export class HUD {
         (b.dataset.recruit === 'commander' && keep.queue.includes('commander'));
     });
     const proposal = this.$('#proposal');
-    const p = s.proposal;
-    proposal.hidden = !p && !s.draft;
-    if (s.draft && proposal.dataset.id !== String(s.draft.id)) {
-      proposal.dataset.id = String(s.draft.id);
+    const id = this.audience;
+    const p = id === 'veyra' ? s.proposal : null;
+    const draft = id === 'veyra' ? s.draft : id === 'all' ? null : s.courts[id].draft;
+    proposal.hidden = !p && !draft;
+    if (draft && proposal.dataset.id !== String(draft.id)) {
+      proposal.dataset.id = String(draft.id);
       proposal.textContent =
-        s.draft.terms.map((t) => describe(s, t)).join(' • ') +
-        ' · Reply to revise, sign or decline.';
+        draft.terms
+          .map((t) =>
+            id === 'veyra' && t.op !== 'join'
+              ? describe(s, t)
+              : id !== 'all'
+                ? describeCourt(t, id)
+                : '',
+          )
+          .join(' • ') + ' · Reply to revise, sign or decline.';
     }
     if (p && proposal.dataset.id !== String(p.id)) {
       proposal.dataset.id = String(p.id);
@@ -393,16 +454,29 @@ export class HUD {
             ? `<b>20 timber for ${p.cost} gold</b> · Reply yes or no`
             : `<b>${p.duration}s ceasefire${p.cost ? ` · ◆ ${p.cost}` : ''}</b> · Reply yes or no`;
     }
-    for (; this.lastEvent < s.events.length; this.lastEvent++) {
-      const e = s.events[this.lastEvent];
-      if (e.type === 'speech' || e.type === 'terms') {
+    const changed = this.renderedAudience !== id;
+    if (changed) {
+      this.log.replaceChildren();
+      this.renderedAudience = id;
+    }
+    const start = changed ? 0 : this.lastEvent;
+    for (let i = start; i < s.events.length; i++) {
+      const e = s.events[i];
+      if ((e.type === 'speech' || e.type === 'terms') && (e.audience ?? 'veyra') === id) {
         const p = document.createElement('p');
         p.className = e.side === 'player' ? 'player-message' : 'queen-message';
-        p.innerHTML = `<b>${e.type === 'terms' ? 'DRAFT' : e.side === 'player' ? 'YOU' : 'VEYRA'}</b>${escape(e.text ?? '')}`;
+        const by =
+          e.type === 'terms'
+            ? 'Draft'
+            : e.side === 'player'
+              ? 'You'
+              : rulers[e.speaker ?? 'veyra'].name;
+        p.innerHTML = `<b>${escape(by)}</b>${escape(e.text ?? '')}`;
         this.log.append(p);
         while (this.log.children.length > 40) this.log.firstElementChild?.remove();
         this.log.scrollTop = this.log.scrollHeight;
       } else if (
+        i >= this.lastEvent &&
         e.text &&
         [
           'capture',
@@ -415,6 +489,7 @@ export class HUD {
       )
         this.toast(e.text);
     }
+    this.lastEvent = s.events.length;
     const ctx = this.minimap.getContext('2d')!,
       w = this.minimap.width,
       h = this.minimap.height;
@@ -448,6 +523,7 @@ export class HUD {
     }
   }
   dispose() {
+    this.portraits.dispose();
     this.root.remove();
   }
 }

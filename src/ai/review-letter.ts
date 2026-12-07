@@ -1,3 +1,4 @@
+import { correspondent, courtStatus, holdings, visibleLetter } from '../sim/courts';
 import { infer } from './infer';
 import { describe, operations, type Term } from '../sim/treaties';
 
@@ -49,10 +50,11 @@ export async function reviewLetter(s: State, message: string, signal: AbortSigna
     required: ['decision', 'terms', 'reply'],
     additionalProperties: false,
   };
-  const system = `You are Veyra, exchanging letters with another ruler in a real-time strategy game. Answer the LAST user message in at most two sentences. Speak as yourself, not as the player. Be concrete and conversational. For a feasible exchange use decision "offer" and attach binding terms. You can counter or decline if a deal hurts your position. For general conversation, unsupported actions or unclear requests use "discuss", no terms. "refuse" withdraws a proposal. Never promise an action outside the attached terms.
+  const system = `You are Veyra, exchanging letters with another ruler in a real-time strategy game. Answer the LAST user message in at most two sentences. Speak as yourself, not as the player. Be concrete and conversational. For a feasible exchange use decision "offer" and attach binding terms. Consider your mood and relative strength. You can counter or decline if a deal hurts your position. For general conversation, unsupported actions or unclear requests use "discuss", no terms. "refuse" withdraws a proposal. Never promise an action outside the attached terms.
 Each term is {op,from,item,amount}. "Human" is the author of the incoming letter. "Veyra" is its recipient. In a letter from Human, I/my = Human, you/your = Veyra. Pay means GIVE goods, so barter has two pay clauses with OPPOSITE payers. Keep amounts and payment directions intact. A revision replaces the complete draft: change only the requested clauses.
 Available operations:
 pay: from gives amount of item (gold/timber/stone) to the other ruler.
+transfer: from hands over an existing warden, kiln or moth company at signing. Amount is companies. Consult both armies.
 cede: from gives site item to the other ruler, amount 1. Keeps cannot be sold.
 peace: both armies cease fighting and claiming land for amount seconds, item both, from Veyra. If unspecified suggest 30 seconds.
 protect: from will leave site item unclaimed for amount seconds.
@@ -73,6 +75,11 @@ For example, "I can send 4 gold if you send 2 stone" means [{"op":"pay","from":"
       timber: Math.floor(s.timber.player),
       stone: Math.floor(s.stone.player),
     },
+    situation: courtStatus(s, 'veyra'),
+    armies: {
+      sender: holdings(s, 'veyra', 'player').companies,
+      queen: holdings(s, 'veyra', 'enemy').companies,
+    },
     trust: s.trust,
     sites: s.sites.map((t) => t.id + '=' + t.owner),
     recentEvents: s.events
@@ -84,11 +91,14 @@ For example, "I can send 4 gold if you send 2 stone" means [{"op":"pay","from":"
       s.draft?.terms.map((t) => ({ ...t, from: t.from === 'enemy' ? 'Veyra' : 'Human' })) ?? [],
   };
   const history = s.events
-    .filter((e) => e.type === 'speech')
+    .filter((e) => e.type === 'speech' && visibleLetter(e, 'veyra'))
     .slice(-8)
     .map((e) => ({
       role: e.side === 'player' ? ('user' as const) : ('assistant' as const),
-      content: e.text ?? '',
+      content:
+        e.audience === 'all'
+          ? 'At the public council, ' + correspondent(e) + ' wrote: ' + e.text
+          : (e.text ?? ''),
     }));
   type ModelTerm = Omit<Term, 'from'> & { from: 'Human' | 'Veyra' };
   let result = await infer(

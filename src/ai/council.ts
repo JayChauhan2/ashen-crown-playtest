@@ -1,3 +1,4 @@
+import { correspondent, courtStatus, visibleLetter } from '../sim/courts';
 import { councilSites } from '../sim/diplomacy';
 import { capitals } from '../sim/kingdoms';
 import { frame } from '../sim/intelligence';
@@ -27,22 +28,23 @@ export async function council(s: State, message: string, signal: AbortSignal) {
     kingdoms: capitals.map((c) => [c.name, c.benefit]),
     treasury: { gold: s.gold, timber: s.timber, stone: s.stone },
     victory: 'Hold three capitals for 45 seconds',
+    situation: courtStatus(s, 'veyra'),
     trust: s.trust,
     player: s.model,
     agreement: s.pact,
     offer: s.proposal,
     places: s.sites.map((t) => [t.id, t.name, t.kind, t.owner, t.charter].filter(Boolean)),
     conversation: s.events
-      .filter((e) => e.type === 'speech')
+      .filter((e) => e.type === 'speech' && visibleLetter(e, 'veyra'))
       .slice(-5)
-      .map((e) => [e.side, e.text]),
+      .map((e) => [e.audience ?? 'private', correspondent(e), e.text]),
   };
   const body = {
     messages: [
       {
         role: 'system',
         content:
-          'Choose a legal strategic action for Veyra based on holdings, supplies and the race for a majority. Give one short reason.',
+          'Choose a legal strategic action for Veyra based on her mood, holdings, supplies and the race for a majority. Give one short reason.',
       },
       {
         role: 'user',

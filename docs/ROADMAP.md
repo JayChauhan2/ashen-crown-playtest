@@ -40,6 +40,7 @@
 ## Next: richer character and world
 
 - [x] Freeform letters, negotiable multi-clause drafts, signatures, timed obligations and conditional shipments.
+- [x] Six named rulers with 3D portraits, private and public letters, local court treasuries, negotiated accession, and signed exchanges of living companies. Rulers assess battlefield strength, capital pressure and past dealings when bargaining.
 - [x] Battlefield place inspection and visible company roles.
 - [ ] Explicit rumor verification and richer memories of prior negotiations.
 - [ ] Rival memories with named events and a player-visible reset control.

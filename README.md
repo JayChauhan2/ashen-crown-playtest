@@ -2,6 +2,8 @@
 
 The Five Kingdoms is a daytime fantasy RTS about building a realm while a rival ruler does the same. Its 21 sites include five capitals, two home keeps and workshops that produce gold, timber and stone.
 
+Open the letter panel and choose **All rulers** to ask who has something to offer. Choose a ruler to negotiate privately. For example, write “I offer 120 gold for one of your Lantern moth companies” to Queen Ilyen of Elderfen. Read the draft, send a revision or type **sign**. Companies arrive at the receiving keep with their current health. Regional rulers also negotiate over joining your realm. **View ruler** opens a rotatable 3D portrait.
+
 ## Playtest with your agent
 
 Give your agent this instruction:

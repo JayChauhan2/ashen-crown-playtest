@@ -1,3 +1,4 @@
+import { describeCourt, exchange } from './courts';
 import { other } from './data';
 import { annex } from './kingdoms';
 import { emit } from './state';
@@ -5,6 +6,7 @@ import type { Command, Kind, Side, State } from './types';
 
 export const operations = [
   'pay',
+  'transfer',
   'cede',
   'peace',
   'protect',
@@ -47,6 +49,8 @@ export function describe(s: State, t: Term) {
   const company = unitNames[t.item as Kind];
   const action = (() => {
     switch (t.op) {
+      case 'transfer':
+        return describeCourt(t, 'veyra');
       case 'pay':
         return t.from === 'player'
           ? `You send Veyra ${t.amount} ${t.item}`
@@ -112,6 +116,8 @@ export function validate(s: State, terms: Term[]): string | null {
       if (!resources.includes(t.item as Resource))
         return 'Only gold, timber and stone can change hands.';
       if (!t.after && !t.whenOwned) debit[t.from][t.item as Resource] += t.amount;
+    } else if (t.op === 'transfer') {
+      continue; // Validated together against pre-exchange armies.
     } else if (t.op === 'cede') {
       if (
         t.amount !== 1 ||
@@ -137,7 +143,7 @@ export function validate(s: State, terms: Term[]): string | null {
   for (const side of ['enemy', 'player'] as const)
     for (const r of resources)
       if (debit[side][r] > s[r][side]) return `${realm(side)} cannot fund the full ${r} payment.`;
-  return null;
+  return exchange(s, 'veyra', terms);
 }
 const due = (a: Agreement, i: number) =>
   a.start + 10 * ((a.terms[i].after ?? 0) + (a.terms[i].every ?? 0) * a.completed[i]);
@@ -160,6 +166,11 @@ export function restricted(
 }
 export function tickAgreements(s: State, enact: Enact, signingId?: number) {
   for (const a of s.agreements) {
+    const transfers = a.terms.filter((t, i) => t.op === 'transfer' && !a.completed[i]);
+    if (transfers.length) {
+      const error = exchange(s, 'veyra', transfers, true);
+      if (error) return error;
+    }
     for (const [i, t] of a.terms.entries()) {
       if (a.completed[i] >= (t.times ?? 1) || s.tick < due(a, i)) continue;
       a.completed[i]++;
@@ -270,6 +281,11 @@ export function sign(s: State, id: number, enact: Enact) {
   if (rejected) return rejected;
   s.agreements.push(agreement);
   s.draft = null;
+  if (
+    !s.options.legacyLetters &&
+    draft.terms.some((t) => t.op === 'transfer' && t.from === 'player')
+  )
+    s.trust = Math.min(90, s.trust + 3);
   emit(s, { type: 'speech', side: 'player', text: 'I sign these terms.' });
   emit(s, { type: 'speech', side: 'enemy', text: 'You have my seal.' });
   tickAgreements(s, enact);

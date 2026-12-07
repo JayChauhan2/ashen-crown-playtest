@@ -37,7 +37,7 @@ const lessons = [
   },
   {
     title: 'Write to Veyra',
-    text: 'Open Queen Veyra and offer a deal in your own words. Read who owes what. Write back to change it, or type “sign” to accept.',
+    text: 'Choose a ruler or write to everyone. Offer goods or companies in your own words. Read a private draft, then revise it or type “sign”.',
     target: '#chat-toggle',
     action: 'letter',
     done: 'Letter sent',

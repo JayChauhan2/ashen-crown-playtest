@@ -9,7 +9,12 @@ export function createArmy(scene: T.Scene) {
   const batches = new Map<string, T.InstancedMesh>();
   const actors = new Map<
     string,
-    { forms: ReturnType<typeof company>[]; pose: Pos & { angle: number }; phase: number }
+    {
+      side: string;
+      forms: ReturnType<typeof company>[];
+      pose: Pos & { angle: number };
+      phase: number;
+    }
   >();
   const previous = new Map<string, Pos & { facing: number; cooldown: number }>();
   const positions = new Map<string, Pos>();
@@ -30,8 +35,9 @@ export function createArmy(scene: T.Scene) {
         }
       for (const u of state.units) {
         let a = actors.get(u.id);
-        if (!a) {
+        if (!a || a.side !== u.side) {
           a = {
+            side: u.side,
             forms: Array.from({ length: STATS[u.kind].members }, () =>
               company(u.kind, COLORS[u.side]),
             ),

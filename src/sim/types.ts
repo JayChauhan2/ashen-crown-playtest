@@ -1,3 +1,4 @@
+import type { Audience, Court, CourtTerm, Region, Ruler } from './courts';
 import type { Agreement, Draft, Term } from './treaties';
 export type Side = 'player' | 'enemy';
 export type Owner = Side | 'neutral';
@@ -43,6 +44,8 @@ export type GameEvent = {
   target?: string;
   text?: string;
   amount?: number;
+  audience?: Audience;
+  speaker?: Ruler;
 };
 export type Proposal = {
   id: number;
@@ -59,6 +62,15 @@ export type Command =
   | { type: 'ability'; id: string }
   | { type: 'rally'; pos: Pos }
   | { type: 'letter'; message: string; reply: string; terms: Term[]; withdraw: boolean }
+  | {
+      type: 'court-letter';
+      audience: Region | 'all';
+      message: string;
+      replies: { speaker: Ruler; reply: string }[];
+      terms: CourtTerm[];
+      withdraw: boolean;
+    }
+  | { type: 'court-sign' | 'court-decline'; audience: Region; id: number }
   | { type: 'sign'; id: number }
   | { type: 'dismiss-draft' }
   | { type: 'chat'; text: string }
@@ -131,6 +143,7 @@ export type State = {
   pact: Pact | null;
   draft: Draft | null;
   agreements: Agreement[];
+  courts: Record<Region, Court>;
   proposal: Proposal | null;
   truceReady: number;
   ai: {
@@ -158,6 +171,7 @@ export type State = {
   model: PlayerModel;
   options: {
     practice?: boolean;
+    legacyLetters?: boolean;
     ai: boolean;
     director: boolean;
     initialTrust: number;

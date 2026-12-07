@@ -1,3 +1,4 @@
+import { courtLetter } from './ai/court-letters';
 import { FieldSchool } from './ui/field-school';
 import { letter } from './ai/letters';
 import './style.css';
@@ -38,9 +39,16 @@ async function consult(message: string) {
   const controller = new AbortController();
   pending = controller;
   mailInFlight = !!message;
+  const audience = message ? hud.audience : 'veyra';
+  const offerId = () =>
+    audience === 'veyra'
+      ? (state.draft?.id ?? state.proposal?.id)
+      : audience === 'all'
+        ? undefined
+        : state.courts[audience].draft?.id;
   const match = state,
     when = state.tick,
-    offer = state.draft?.id ?? state.proposal?.id;
+    offer = offerId();
   if (message) {
     hud.courier(true, message);
     school?.observe('letter');
@@ -51,23 +59,29 @@ async function consult(message: string) {
       AbortSignal.timeout(message ? 90000 : 6000),
     ]);
     const response: Command = message
-      ? await letter(state, message, signal)
+      ? audience === 'veyra'
+        ? await letter(state, message, signal)
+        : await courtLetter(state, audience, message, signal)
       : { type: 'council', message: '', ...(await council(state, '', signal)) };
     if (match !== state || controller.signal.aborted || state.winner) return;
-    if ((state.draft?.id ?? state.proposal?.id) !== offer || (!message && state.tick - when > 80)) {
+    if (offerId() !== offer || (!message && state.tick - when > 80)) {
       if (message) hud.toast('The previous draft expired. Send the revision again.');
       return;
     }
-    command(state, 'enemy', response);
+    const error = command(state, 'enemy', response);
+    if (error) hud.toast(error);
   } catch {
     if (match === state && !controller.signal.aborted && message)
-      command(state, 'enemy', {
-        type: 'letter',
-        message,
-        reply: 'My courier returned without a reply. Please send your letter again.',
-        terms: [],
-        withdraw: false,
-      });
+      if (audience !== 'veyra')
+        hud.toast('The courier returned without an answer. Send the letter again.');
+      else
+        command(state, 'enemy', {
+          type: 'letter',
+          message,
+          reply: 'My courier returned without a reply. Please send your letter again.',
+          terms: [],
+          withdraw: false,
+        });
   } finally {
     if (pending === controller) {
       pending = undefined;
@@ -78,6 +92,23 @@ async function consult(message: string) {
 }
 
 function send(c: Command) {
+  if (c.type === 'chat' && hud.audience !== 'veyra') {
+    const audience = hud.audience;
+    const d = audience === 'all' ? null : state.courts[audience].draft;
+    const answer = c.text.trim();
+    if (
+      audience !== 'all' &&
+      d &&
+      /^(yes|agreed|i accept|deal|accept|sign|i agree)[.!]?$/i.test(answer)
+    )
+      c = { type: 'court-sign', audience, id: d.id };
+    else if (audience !== 'all' && d && /^(no|decline|refuse|no deal)[.!]?$/i.test(answer))
+      c = { type: 'court-decline', audience, id: d.id };
+    else {
+      void consult(answer);
+      return;
+    }
+  }
   if (c.type === 'chat') {
     if (
       state.draft &&
@@ -398,12 +429,14 @@ function attachInput() {
   window.addEventListener(
     'keydown',
     (e) => {
+      if (document.querySelector('dialog[open]')) return;
       if (
         (e.target as HTMLElement).matches('button') &&
         (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab')
       )
         return;
-      if ((e.target as HTMLElement).matches('input,textarea') || !started || state.winner) return;
+      if ((e.target as HTMLElement).matches('input,textarea,select') || !started || state.winner)
+        return;
       const key = e.key.toLowerCase();
       if (!hud.$('#atlas').hidden) {
         if (key === 'escape') hud.$('#atlas').hidden = true;
@@ -436,7 +469,9 @@ function attachInput() {
           hud.toast(`Group ${key} saved.`);
         } else
           selected = new Set(
-            (groups.get(key) ?? []).filter((id) => state.units.some((u) => u.id === id)),
+            (groups.get(key) ?? []).filter((id) =>
+              state.units.some((u) => u.id === id && u.side === 'player'),
+            ),
           );
       }
     },
@@ -479,7 +514,8 @@ function animate(now: number) {
       accumulator -= DT;
     }
   }
-  for (const id of selected) if (!state.units.some((u) => u.id === id)) selected.delete(id);
+  for (const id of selected)
+    if (!state.units.some((u) => u.id === id && u.side === 'player')) selected.delete(id);
   if (started) {
     const speed = (25 * dt) / field.zoom;
     field.panBy(
