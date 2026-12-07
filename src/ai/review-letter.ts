@@ -1,3 +1,4 @@
+import { recollection } from '../sim/royal-memory';
 import { correspondent, courtStatus, holdings, visibleLetter } from '../sim/courts';
 import { infer } from './infer';
 import { describe, operations, type Term } from '../sim/treaties';
@@ -76,6 +77,7 @@ For example, "I can send 4 gold if you send 2 stone" means [{"op":"pay","from":"
       stone: Math.floor(s.stone.player),
     },
     situation: courtStatus(s, 'veyra'),
+    memory: recollection(s, 'veyra', message),
     armies: {
       sender: holdings(s, 'veyra', 'player').companies,
       queen: holdings(s, 'veyra', 'enemy').companies,

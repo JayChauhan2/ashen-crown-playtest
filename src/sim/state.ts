@@ -1,9 +1,33 @@
+import { newMemory, remember, territory, type MemoryEntry } from './royal-memory';
 import { createCourts } from './courts';
-import { capitals } from './kingdoms';
+import { capitals, district } from './kingdoms';
 import { STATS } from './data';
 import type { GameEvent, Kind, Owner, Pos, Side, SiteKind, State, Unit } from './types';
 export function emit(s: State, event: Omit<GameEvent, 'id' | 'tick'>) {
   s.events.push({ ...event, id: s.nextId++, tick: s.tick });
+  if (event.type === 'pact-broken' && event.side === 'player')
+    remember(s, { kind: 'broken', audience: 'veyra', text: 'You broke the pact with Veyra.' });
+  if (event.type === 'cache-claimed' && event.side === 'player' && event.pos)
+    remember(s, {
+      kind: 'supplies',
+      audience: 'all',
+      region: territory(event.pos),
+      text: 'You claimed the contested supply cache.',
+    });
+  if (event.type === 'death' && event.pos)
+    remember(s, {
+      kind: 'casualty',
+      audience: 'all',
+      region: territory(event.pos),
+      pos: event.pos,
+      text:
+        (event.side === 'player' ? 'One of your companies' : 'One of Veyra’s companies') +
+        ' fell in ' +
+        district(event.pos).name +
+        '.',
+    });
+  if (event.type === 'end' && event.text)
+    remember(s, { kind: 'battle', audience: 'all', text: event.text });
 }
 export function random(s: State) {
   s.rng = (Math.imul(s.rng, 1664525) + 1013904223) >>> 0;
@@ -30,7 +54,11 @@ export function spawn(s: State, side: Side, kind: Kind, pos: Pos): Unit {
   emit(s, { type: 'spawn', side, pos: { ...pos }, target: unit.id });
   return unit;
 }
-export function createState(seed = 7, options: Partial<State['options']> = {}): State {
+export function createState(
+  seed = 7,
+  options: Partial<State['options']> = {},
+  prior: readonly MemoryEntry[] = [],
+): State {
   const s: State = {
     version: 1,
     seed,
@@ -54,6 +82,7 @@ export function createState(seed = 7, options: Partial<State['options']> = {}): 
     pact: null,
     draft: null,
     courts: createCourts(),
+    memory: newMemory(prior),
     agreements: [],
     proposal: null,
     truceReady: 0,

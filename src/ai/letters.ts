@@ -1,9 +1,55 @@
+import { readCorrespondence, recallWords } from './read-correspondence';
+import { recollection, explainStanding } from '../sim/royal-memory';
 import { correspondent, courtStatus, holdings, visibleLetter } from '../sim/courts';
 import { reviewLetter } from './review-letter';
 import { infer } from './infer';
 import { operations, validate, type Term } from '../sim/treaties';
 import type { State } from '../sim/types';
 export async function letter(s: State, message: string, signal: AbortSignal) {
+  const reading = await readCorrespondence('veyra', message, signal);
+  const memory = recollection(s, 'veyra', message, false, reading.recall === 'words');
+  if (reading.recall === 'words')
+    return {
+      type: 'letter' as const,
+      message,
+      reply: await recallWords(memory, message, signal),
+      terms: [],
+      withdraw: false,
+      impression: reading.impression,
+    };
+  if (reading.recall === 'standing')
+    return {
+      type: 'letter' as const,
+      message,
+      reply: explainStanding(s, 'veyra'),
+      terms: [],
+      withdraw: false,
+      impression: reading.impression,
+    };
+  // This explicit one-sided promise has no unspecified party, amount or condition.
+  // Preserve its terms even if the language model would invent a reciprocal pledge.
+  const promise = message
+    .trim()
+    .match(/^I (?:promise|pledge|agree) to leave (.+?) unclaimed for (\d+) seconds?[.!]?$/i);
+  if (promise) {
+    const site = s.sites.find((t) =>
+      [t.name.toLowerCase(), t.id].includes(promise[1].toLowerCase()),
+    );
+    if (site) {
+      const terms: Term[] = [
+        { op: 'protect', from: 'player', item: site.id, amount: Number(promise[2]) },
+      ];
+      if (!validate(s, terms))
+        return {
+          type: 'letter' as const,
+          message,
+          reply: 'Put your seal to that promise.',
+          terms,
+          withdraw: false,
+          impression: reading.impression,
+        };
+    }
+  }
   const schema = {
     type: 'object',
     properties: {
@@ -83,6 +129,7 @@ DELAY = seconds until due, defaults 0. INTERVAL = seconds between payments, defa
           resourceOrder: ['gold', 'timber', 'stone'],
           sites: s.sites.map((t) => [t.id, t.owner, t.kind]),
           situation: courtStatus(s, 'veyra'),
+          memory,
           armies: {
             sender: holdings(s, 'veyra', 'player').companies,
             queen: holdings(s, 'veyra', 'enemy').companies,
@@ -99,17 +146,20 @@ DELAY = seconds until due, defaults 0. INTERVAL = seconds between payments, defa
         message,
     },
   ];
-  const res = await infer(
-    {
-      messages,
-      response_format: { type: 'json_object', schema },
-      temperature: 0,
-      max_tokens: 900,
-      stream: false,
-    },
-    signal,
-    'courier',
-  );
+  const res =
+    reading.recall === 'conduct'
+      ? { decision: 'discuss', clauses: [], reply: 'I will consult the record.' }
+      : await infer(
+          {
+            messages,
+            response_format: { type: 'json_object', schema },
+            temperature: 0,
+            max_tokens: 900,
+            stream: false,
+          },
+          signal,
+          'courier',
+        );
   if (
     !['offer', 'discuss', 'refuse'].includes(res.decision) ||
     typeof res.reply !== 'string' ||
@@ -125,7 +175,7 @@ DELAY = seconds until due, defaults 0. INTERVAL = seconds between payments, defa
         .trim()
         .split(/\s+/);
       if (!['queen', 'sender'].includes(actor) || !operations.includes(op) || extra.length || !site)
-        return reviewLetter(s, message, signal);
+        return { ...(await reviewLetter(s, message, signal)), impression: reading.impression };
       terms.push({
         from: actor === 'queen' ? 'enemy' : 'player',
         op,
@@ -137,7 +187,8 @@ DELAY = seconds until due, defaults 0. INTERVAL = seconds between payments, defa
         whenOwned: site === '-' ? undefined : site,
       });
     }
-  if (terms.length && validate(s, terms)) return reviewLetter(s, message, signal);
+  if (terms.length && validate(s, terms))
+    return { ...(await reviewLetter(s, message, signal)), impression: reading.impression };
   if (res.decision === 'discuss') {
     const answer = await infer(
       {
@@ -145,7 +196,7 @@ DELAY = seconds until due, defaults 0. INTERVAL = seconds between payments, defa
           {
             role: 'system',
             content:
-              'You are Queen Veyra, replying directly to a neighboring ruler by letter. Write one or two sentences in first person. Speak warmly or sharply as the situation warrants. Ground your answer in the supplied game facts. Only land companies, capitals, field camps, workshops, gold, timber and stone exist. Diplomatic powers are limited to the supplied actions. Explain when the requested effect is unavailable. Never claim an untracked good, route, law or action exists. Ask a precise question if terms are unclear. A conversational reply cannot bind either side.',
+              'You are Queen Veyra, replying directly to a neighboring ruler by letter. Write one or two sentences in first person. Speak warmly or sharply as the situation warrants. For questions about the past consult memory.evidence and quote the relevant detail. Distinguish what the player wrote from what they did. Admit when no record answers the question. Ground your answer in the supplied game facts. Only land companies, capitals, field camps, workshops, gold, timber and stone exist. Diplomatic powers are limited to the supplied actions. Explain when the requested effect is unavailable. Never claim an untracked good, route, law or action exists. Ask a precise question if terms are unclear. A conversational reply cannot bind either side.',
           },
           {
             role: 'user',
@@ -153,6 +204,7 @@ DELAY = seconds until due, defaults 0. INTERVAL = seconds between payments, defa
               letter: message,
               actions: operations,
               situation: courtStatus(s, 'veyra'),
+              memory,
               armies: [holdings(s, 'veyra', 'player'), holdings(s, 'veyra', 'enemy')],
               holdings: s.sites.map((t) => [t.name, t.owner]),
               draft: s.draft?.terms.map(format),
@@ -183,6 +235,7 @@ DELAY = seconds until due, defaults 0. INTERVAL = seconds between payments, defa
   }
   return {
     type: 'letter' as const,
+    impression: reading.impression,
     message,
     reply: res.reply,
     terms,

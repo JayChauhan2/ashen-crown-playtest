@@ -1,3 +1,4 @@
+import { openRoyalArchive } from './ui/memory-store';
 import { courtLetter } from './ai/court-letters';
 import { FieldSchool } from './ui/field-school';
 import { letter } from './ai/letters';
@@ -10,6 +11,7 @@ import type { Command, Pos, State } from './sim/types';
 import { Battlefield } from './view/renderer';
 import { HUD } from './ui/hud';
 
+let archive: Awaited<ReturnType<typeof openRoyalArchive>>;
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let state: State, field: Battlefield, hud: HUD;
 let selected = new Set<string>(),
@@ -70,6 +72,7 @@ async function consult(message: string) {
     }
     const error = command(state, 'enemy', response);
     if (error) hud.toast(error);
+    archive.save(state);
   } catch {
     if (match === state && !controller.signal.aborted && message)
       if (audience !== 'veyra')
@@ -136,6 +139,7 @@ function send(c: Command) {
         ? 'fieldcraft'
         : c.type,
     );
+  archive.save(state);
   hud.update(state, selected, paused, field.pan, field.zoom);
 }
 function setMode(value: typeof mode) {
@@ -160,6 +164,8 @@ function saveReplay() {
   hud.toast('Replay saved.');
 }
 function setup(seed = 17, quickStart = false, practice = false) {
+  archive.save(state);
+  archive.start();
   pending?.abort();
   pending = undefined;
   mailInFlight = false;
@@ -177,7 +183,11 @@ function setup(seed = 17, quickStart = false, practice = false) {
     /* An unavailable or corrupt profile starts fresh. */
   }
   school = undefined;
-  state = createState(seed, practice ? { practice: true, ai: false, director: false } : memory);
+  state = createState(
+    seed,
+    practice ? { practice: true, ai: false, director: false } : memory,
+    practice ? [] : archive.history,
+  );
   selected = new Set();
   groups.clear();
   keys.clear();
@@ -492,7 +502,6 @@ function attachInput() {
   );
   cleanupInput = () => abort.abort();
 }
-setup();
 function animate(now: number) {
   const dt = Math.min(0.15, (now - lastTime) / 1000);
   lastTime = now;
@@ -531,6 +540,7 @@ function animate(now: number) {
     paused || state.winner ? 1 : accumulator / DT,
   );
   if (now - uiTime > 100) {
+    archive.save(state);
     hud.update(state, selected, paused, field.pan, field.zoom);
     uiTime = now;
   }
@@ -552,4 +562,9 @@ function animate(now: number) {
   }
   requestAnimationFrame(animate);
 }
-requestAnimationFrame(animate);
+void openRoyalArchive().then((db) => {
+  archive = db;
+  setup();
+  window.addEventListener('pagehide', () => archive.save(state));
+  requestAnimationFrame(animate);
+});

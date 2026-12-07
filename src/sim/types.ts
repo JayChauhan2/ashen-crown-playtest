@@ -1,3 +1,4 @@
+import type { Impression, RoyalMemory } from './royal-memory';
 import type { Audience, Court, CourtTerm, Region, Ruler } from './courts';
 import type { Agreement, Draft, Term } from './treaties';
 export type Side = 'player' | 'enemy';
@@ -61,10 +62,18 @@ export type Command =
   | { type: 'recruit'; kind: Kind }
   | { type: 'ability'; id: string }
   | { type: 'rally'; pos: Pos }
-  | { type: 'letter'; message: string; reply: string; terms: Term[]; withdraw: boolean }
+  | {
+      type: 'letter';
+      message: string;
+      reply: string;
+      terms: Term[];
+      withdraw: boolean;
+      impression?: Impression;
+    }
   | {
       type: 'court-letter';
       audience: Region | 'all';
+      impression?: Impression;
       message: string;
       replies: { speaker: Ruler; reply: string }[];
       terms: CourtTerm[];
@@ -144,6 +153,7 @@ export type State = {
   draft: Draft | null;
   agreements: Agreement[];
   courts: Record<Region, Court>;
+  memory: RoyalMemory;
   proposal: Proposal | null;
   truceReady: number;
   ai: {
@@ -172,6 +182,7 @@ export type State = {
   options: {
     practice?: boolean;
     legacyLetters?: boolean;
+    legacyMemory?: boolean;
     ai: boolean;
     director: boolean;
     initialTrust: number;

@@ -59,6 +59,14 @@ Damage in a tick resolves simultaneously from a shared position snapshot. This p
 
 The simulation advances at 10 Hz. Strategic reviews run on local Qwen2.5 1.5B via port 5181, or optionally in the WebGPU worker. Correspondence uses Qwen2.5 7B on port 5182. The letter writer receives the recent exchange, holdings, trust, signed agreements and current draft. Each proposed clause names its acting ruler, game operation, target, amount and timetable. A second local reading can repair a draft that fails validation. The referee validates the combined obligations, previews their immediate effects at signature, and checks later deliveries at their due ticks. Model outages return a courier failure. The journal records the actual wording and terms so replays need no model.
 
+## Royal memory
+
+Accepted commands and observed outcomes append to a common match record with explicit audiences. All rulers see field orders and territorial events. Only the parties see a private letter or treaty. Each ruler updates a separate opinion, including standing, attack districts, diplomacy, recruitment and construction. A public letter can address a threat to one ruler. A written promise and an actual delivery are separate observations.
+
+Local correspondence classifies a letter’s tone and recipient. These readings enter the command journal for deterministic replay. Private factual recall selects a passage from the player’s original letters. Other answers receive a small relevance-ranked selection of past words and observed deeds. Public council prompts receive public evidence. Prices and accession use the court’s own standing, and Veyra’s tactical planner uses the player’s order history for recruitment and targeting.
+
+IndexedDB appends campaign observations in the same browser. Practice neither imports nor writes campaign memory. An exported version 5 replay includes the starting history, including past private letters, so it can reproduce each ruler’s decisions. A replay loaded on another machine needs neither local storage nor a model call.
+
 ## Validation boundaries
 
 Unit tests cover complete replay, equal combat, routing, caps, costs, captures, training, healing, agreements, exploit prevention, event fairness and match termination. Browser tests exercise the real controls, editable drafts, acceptance, downloads, small layouts and combat presentation. Seeded bot matches check termination, positions, finite health, budgets and caps.

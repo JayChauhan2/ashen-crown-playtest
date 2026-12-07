@@ -1,7 +1,14 @@
+import {
+  remember,
+  rememberOrder,
+  territory,
+  rememberLetter,
+  type MemoryEntry,
+} from './royal-memory';
 import { accessionError } from './accession';
 import { bargain, regions, rulers, exchange, describeCourt, type Audience } from './courts';
 import { describe, restricted, sign, tickAgreements, validate } from './treaties';
-import { annex } from './kingdoms';
+import { annex, district } from './kingdoms';
 import { rivalOrders } from '../ai/rival';
 import {
   ARMY_CAP,
@@ -40,7 +47,8 @@ export function command(s: State, side: Side, c: Command, record = true): string
     emit(s, { type: 'speech', audience, side, speaker, text: text.slice(0, 800) });
   if (c.type === 'court-sign' || c.type === 'court-decline') {
     if (side !== 'player' || !regions.includes(c.audience)) return 'Unknown signatory.';
-    const court = s.courts[c.audience],
+    const audience = c.audience;
+    const court = s.courts[audience],
       draft = court.draft;
     if (!draft || draft.id !== c.id || s.tick >= draft.expires) return 'That draft has expired.';
     if (c.type === 'court-sign') {
@@ -48,6 +56,20 @@ export function command(s: State, side: Side, c: Command, record = true): string
       if (error) return error;
       court.relations = Math.min(85, court.relations + 5);
     }
+    remember(s, {
+      kind: c.type === 'court-sign' ? 'sign' : 'decline',
+      audience: c.audience,
+      text:
+        (c.type === 'court-sign' ? 'You signed: ' : 'You declined: ') +
+        draft.terms.map((t) => describeCourt(t, audience)).join('; '),
+    });
+    if (c.type === 'court-sign' && draft.terms.some((t) => t.op === 'join'))
+      remember(s, {
+        kind: 'alliance',
+        audience: 'all',
+        region: c.audience,
+        text: rulers[c.audience].realm + ' joined you by treaty.',
+      });
     court.draft = null;
     speak(
       c.audience,
@@ -80,6 +102,7 @@ export function command(s: State, side: Side, c: Command, record = true): string
       (id === 'all' && (c.terms.length || c.replies.length !== Object.keys(rulers).length))
     )
       return 'Invalid audience or letter.';
+    rememberLetter(s, id, c.message, c.impression);
     speak(id, 'player', c.message);
     if (id === 'all') {
       for (const r of c.replies) speak(id, 'enemy', r.reply, r.speaker);
@@ -108,6 +131,12 @@ export function command(s: State, side: Side, c: Command, record = true): string
   if (c.type === 'sign') return side === 'player' ? sign(s, c.id, command) : 'Only you can sign.';
   if (c.type === 'dismiss-draft') {
     if (side !== 'player') return 'Only you can decline.';
+    if (s.draft)
+      remember(s, {
+        kind: 'decline',
+        audience: 'veyra',
+        text: 'You declined: ' + s.draft.terms.map((t) => describe(s, t)).join('; '),
+      });
     s.draft = null;
     emit(s, { type: 'speech', side, text: 'I decline these terms.' });
     return null;
@@ -120,6 +149,7 @@ export function command(s: State, side: Side, c: Command, record = true): string
       !Array.isArray(c.terms)
     )
       return 'Invalid letter.';
+    rememberLetter(s, 'veyra', c.message, c.impression);
     emit(s, { type: 'speech', side: 'player', text: c.message.slice(0, 800) });
     if (c.terms.length) {
       const error = validate(s, c.terms);
@@ -169,6 +199,12 @@ export function command(s: State, side: Side, c: Command, record = true): string
     s.stone[side] -= materials.stone;
     s.gold[side] -= STATS[c.kind].cost;
     s.spent[side] += STATS[c.kind].cost;
+    if (side === 'player')
+      remember(s, {
+        kind: 'recruit',
+        audience: 'all',
+        text: 'You recruited ' + STATS[c.kind].name + ' at Dawn Keep.',
+      });
     keep.queue.push(c.kind);
     if (keep.queue.length === 1) keep.training = STATS[c.kind].train;
     emit(s, { type: 'recruit', side, text: `${STATS[c.kind].name} queued.` });
@@ -186,6 +222,7 @@ export function command(s: State, side: Side, c: Command, record = true): string
     )
       return 'That target cannot be attacked.';
     if (c.target && s.pact?.kind === 'truce') breakPact(s, side);
+    const ordered: string[] = [];
     units.forEach((u, i) => {
       if (c.queue && u.orders.length >= 8) return;
       const pos = {
@@ -207,15 +244,25 @@ export function command(s: State, side: Side, c: Command, record = true): string
         u.path = [];
         u.attackTarget = null;
       }
+      ordered.push(u.id);
       u.orders.push(order);
       if (!u.path.length) u.path = route(u, pos);
     });
+    if (side === 'player') rememberOrder(s, ordered, c.pos, !!c.attack, !!c.queue, c.target);
     emit(s, { type: 'order', side, pos: { x: c.pos.x, z: c.pos.z } });
     return null;
   }
   if (c.type === 'rally') {
     if (!keep || !validPos(c.pos)) return 'Choose a rally point on the battlefield.';
     keep.rally = route(keep, c.pos).at(-1)!;
+    if (side === 'player')
+      remember(s, {
+        kind: 'rally',
+        audience: 'all',
+        region: territory(keep.rally),
+        pos: { ...keep.rally },
+        text: 'You set a rally point in ' + district(keep.rally).name + '.',
+      });
     emit(s, { type: 'rally', side, pos: keep.rally });
     return null;
   }
@@ -228,6 +275,13 @@ export function command(s: State, side: Side, c: Command, record = true): string
     for (const ally of s.units)
       if (ally.side === side && distance(ally, u) < 10)
         ally.hp = Math.min(ally.maxHp, ally.hp + 70);
+    if (side === 'player')
+      remember(s, {
+        kind: 'heal',
+        audience: 'all',
+        region: territory(u),
+        text: 'Your commander used Rally in ' + district(u).name + '.',
+      });
     emit(s, { type: 'heal', side, pos: { x: u.x, z: u.z }, amount: 10 });
     return null;
   }
@@ -244,6 +298,13 @@ export function command(s: State, side: Side, c: Command, record = true): string
       s.timber[side] -= 25;
       s.stone[side] -= 15;
       seat.charter = c.kind;
+      if (side === 'player')
+        remember(s, {
+          kind: 'build',
+          audience: 'all',
+          region: territory(seat),
+          text: 'You opened a ' + c.kind + ' in ' + seat.name + '.',
+        });
       emit(s, {
         type: 'capture',
         side,
@@ -260,6 +321,13 @@ export function command(s: State, side: Side, c: Command, record = true): string
     s.gold[side] -= 150;
     s.spent[side] += 150;
     s.timber[side] -= 20;
+    if (side === 'player')
+      remember(s, {
+        kind: 'alliance',
+        audience: 'all',
+        region: territory(seat),
+        text: seat.name + ' joined you peacefully.',
+      });
     seat.owner = side;
     const court = s.courts[seat.id as keyof typeof s.courts];
     court.relations = side === 'player' ? 70 : 35;
@@ -287,6 +355,13 @@ export function command(s: State, side: Side, c: Command, record = true): string
       return 'Station Stonebinders on open ground with 55 gold.';
     if (s.sites.filter((t) => t.id.startsWith('camp-')).length >= 8)
       return 'Field camp limit reached.';
+    if (side === 'player')
+      remember(s, {
+        kind: 'camp',
+        audience: 'all',
+        region: territory(squad),
+        text: 'You built a field camp in ' + district(squad).name + '.',
+      });
     s.gold[side] -= 55;
     s.spent[side] += 55;
     const pos = { x: squad.x, z: squad.z };
@@ -358,22 +433,47 @@ export function command(s: State, side: Side, c: Command, record = true): string
                 ? 'timber'
                 : (verb === 'scout' ? 'rumor ' : 'promise ') + id,
       );
+      rememberLetter(s, 'veyra', c.message);
       s.events[start].text = c.message.slice(0, 400);
       return null;
     } else if (verb !== 'talk' || !c.message) return 'Unavailable council action.';
+    if (c.message) rememberLetter(s, 'veyra', c.message);
     if (c.message) emit(s, { type: 'speech', side: 'player', text: c.message.slice(0, 400) });
     if (c.message) say(s, c.reply.slice(0, 220));
     return null;
   }
   if (c.type === 'chat') {
     if (side !== 'player' || typeof c.text !== 'string') return 'Invalid message.';
+    rememberLetter(s, 'veyra', c.text);
     chat(s, c.text);
     return null;
   }
-  if (c.type === 'accept')
-    return side === 'player' ? accept(s, c.proposal) : 'Only you can accept this offer.';
+  if (c.type === 'accept') {
+    if (side !== 'player') return 'Only you can accept this offer.';
+    const offer = s.proposal;
+    const error = accept(s, c.proposal);
+    if (!error && offer)
+      remember(s, {
+        kind: 'sign',
+        audience: 'veyra',
+        text:
+          'You accepted Veyra’s ' +
+          offer.type +
+          ' agreement' +
+          (offer.site ? ' over ' + offer.site : '') +
+          '.',
+      });
+    return error;
+  }
   if (c.type === 'decline') {
-    if (side === 'player') s.proposal = null;
+    if (side === 'player' && s.proposal) {
+      remember(s, {
+        kind: 'decline',
+        audience: 'veyra',
+        text: 'You declined Veyra’s ' + s.proposal.type + ' proposal.',
+      });
+      s.proposal = null;
+    }
     return null;
   }
   if (c.type === 'surrender') {
@@ -657,6 +757,13 @@ function sitesTick(s: State) {
       DT *
       Math.min(1.5, 0.75 + nearby.length * 0.25);
     if (site.capture >= 8) {
+      if (side === 'player')
+        remember(s, {
+          kind: 'capture',
+          audience: 'all',
+          region: territory(site),
+          text: 'Your army took ' + site.name + '.',
+        });
       site.owner = side;
       if (site.kind === 'seat') {
         annex(site, s.sites);
@@ -732,14 +839,16 @@ export function step(s: State, ticks = 1): State {
   return s;
 }
 export type Replay = {
-  version: 3 | 4;
+  version: 3 | 4 | 5;
+  priorMemory?: MemoryEntry[];
   seed: number;
   options: State['options'];
   ticks: number;
   commands: State['journal'];
 };
 export const exportReplay = (s: State): Replay => ({
-  version: 4,
+  version: 5,
+  priorMemory: s.memory.notes.slice(0, s.memory.prior),
   seed: s.seed,
   options: s.options,
   ticks: s.tick,
@@ -750,7 +859,7 @@ export function replay(data: Replay): State {
   if (Number(data.version) === 1)
     throw new Error('River map replays require the original build (5a898e6).');
   if (
-    (data.version !== 3 && data.version !== 4) ||
+    (data.version !== 3 && data.version !== 4 && data.version !== 5) ||
     !Number.isInteger(data.ticks) ||
     data.ticks < 0 ||
     data.ticks > LIMIT ||
@@ -760,7 +869,14 @@ export function replay(data: Replay): State {
     throw new Error('Invalid replay.');
   const s = createState(
     data.seed,
-    data.version === 3 ? { ...data.options, legacyLetters: true } : data.options,
+    data.version === 5
+      ? data.options
+      : {
+          ...data.options,
+          legacyMemory: true,
+          ...(data.version === 3 ? { legacyLetters: true } : {}),
+        },
+    data.version === 5 ? data.priorMemory : [],
   );
   let index = 0;
   for (let tick = 0; tick <= data.ticks; tick++) {

@@ -119,7 +119,8 @@ export function courtStatus(s: State, id: Ruler) {
   const seats = (side: Side) => s.sites.filter((t) => t.kind === 'seat' && t.owner === side).length;
   const playerSeats = seats('player'),
     enemySeats = seats('enemy');
-  const trust = id === 'veyra' ? s.trust : s.courts[id].relations;
+  const opinion = s.memory.opinions[id];
+  const trust = (id === 'veyra' ? s.trust : s.courts[id].relations) + opinion.regard;
   const besieged =
     seat.capture > 0 ||
     seat.hp < seat.maxHp * 0.65 ||
@@ -135,12 +136,14 @@ export function courtStatus(s: State, id: Ruler) {
         ? 'Anxious'
         : ahead
           ? 'Confident'
-          : trust >= 60 || (id !== 'veyra' && seat.owner === 'player')
+          : trust >= 60 || (id !== 'veyra' && seat.owner === 'player' && opinion.regard >= 0)
             ? 'Friendly'
             : 'Watchful';
   const reason =
     mood === 'Resentful'
-      ? 'remembers broken promises'
+      ? opinion.regard < 0
+        ? opinion.reason
+        : 'remembers broken promises'
       : besieged
         ? 'the capital is under pressure'
         : behind
@@ -148,7 +151,9 @@ export function courtStatus(s: State, id: Ruler) {
           : ahead
             ? 'holds the advantage'
             : mood === 'Friendly'
-              ? 'values your alliance'
+              ? opinion.regard > 0
+                ? opinion.reason
+                : 'values your alliance'
               : 'protecting the home garrison';
   return {
     mood,
@@ -205,6 +210,7 @@ export function exchange(s: State, id: Ruler, terms: CourtTerm[], apply = false)
         s,
         'player',
         s.sites.find((v) => v.id === id)!,
+        true,
       );
       if (issue) return issue;
       accession = true;
@@ -344,7 +350,8 @@ export function bargain<T extends CourtTerm>(
     (!requested || terms.some((t) => !['pay', 'transfer'].includes(t.op)))
   )
     return;
-  const premium = Math.ceil(requested * factor - offered);
+  const historyPrice = 1 - s.memory.opinions[id].regard / 150;
+  const premium = Math.ceil(requested * factor * historyPrice - offered);
   if (premium <= Math.max(2, requested * 0.12)) return;
   const revised: (T | Term)[] = structuredClone(terms);
   const fee = revised.find(

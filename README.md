@@ -4,6 +4,8 @@ The Five Kingdoms is a daytime fantasy RTS about building a realm while a rival 
 
 Open the letter panel and choose **All rulers** to ask who has something to offer. Choose a ruler to negotiate privately. For example, write “I offer 120 gold for one of your Lantern moth companies” to Queen Ilyen of Elderfen. Read the draft, send a revision or type **sign**. Companies arrive at the receiving keep with their current health. Regional rulers also negotiate over joining your realm. **View ruler** opens a rotatable 3D portrait.
 
+The rulers remember your public battlefield orders, signed deals, and the letters you send them. Private letters stay with their recipient. Ask “What did I tell you about the lighthouse?” or “Why do you distrust me?” Memories carry into later battles in the same browser. Practice uses a separate, temporary history.
+
 ## Playtest with your agent
 
 Give your agent this instruction:
@@ -62,6 +64,6 @@ npm run format               # format the source
 npm run verify               # run all of the above verification gates
 ```
 
-Install the browser once with `npx playwright install chromium`. Save replays from the tactical pause bar or the result screen. No files or assets are imported from Skirmish.
+Install the browser once with `npx playwright install chromium`. Save replays from the tactical pause bar or the result screen. Replay files include the private letters that shaped the rulers’ decisions, including letters from earlier battles. No files or assets are imported from Skirmish.
 
 Start agent work with **[AGENTS.md](AGENTS.md)** and **[docs/SESSION.md](docs/SESSION.md)**. **[The roadmap](docs/ROADMAP.md)** separates implemented systems from future work. This is a playable foundation for a larger RTS, not a completed commercial game or evidence that human players experience flow.

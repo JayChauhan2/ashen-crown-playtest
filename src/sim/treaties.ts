@@ -1,3 +1,4 @@
+import { remember } from './royal-memory';
 import { describeCourt, exchange } from './courts';
 import { other } from './data';
 import { annex } from './kingdoms';
@@ -241,6 +242,14 @@ export function tickAgreements(s: State, enact: Enact, signingId?: number) {
           );
         else fulfilled = false;
       }
+      if (t.from === 'player' && !ongoing(t) && (t.after || t.every || !fulfilled))
+        remember(s, {
+          audience: 'veyra',
+          kind: fulfilled ? 'kept' : 'broken',
+          text:
+            (fulfilled ? 'You delivered on the agreement: ' : 'A promised delivery failed: ') +
+            describe(s, t),
+        });
       if (!fulfilled && signingId === a.id)
         return 'These terms cannot all be fulfilled now. Revise the draft.';
       if (!fulfilled) {
@@ -254,6 +263,22 @@ export function tickAgreements(s: State, enact: Enact, signingId?: number) {
         s.truceReady = Math.max(s.truceReady, s.tick + t.amount * 10 + 450);
     }
   }
+  for (const a of s.agreements)
+    for (const [i, t] of a.terms.entries()) {
+      if (
+        ongoing(t) &&
+        a.completed[i] === 1 &&
+        s.tick >= a.start + 10 * ((t.after ?? 0) + t.amount)
+      ) {
+        if (t.from === 'player' || t.op === 'peace')
+          remember(s, {
+            kind: 'kept',
+            audience: 'veyra',
+            text: 'Your agreement ran its course: ' + describe(s, t),
+          });
+        if (!s.options.legacyMemory) a.completed[i] = 2;
+      }
+    }
   s.agreements = s.agreements.filter((a) =>
     a.terms.some(
       (t, i) =>
@@ -275,7 +300,16 @@ export function sign(s: State, id: number, enact: Enact) {
     completed: draft.terms.map(() => 0),
   };
   // Verify the combined effects and all ordinary command costs before committing any clause.
-  const preview = structuredClone(s);
+  // Preview fresh effects without copying years of correspondence into a throwaway battle.
+  const preview: State = {
+    ...structuredClone({ ...s, memory: undefined }),
+    memory: {
+      ...s.memory,
+      notes: [],
+      opinions: structuredClone(s.memory.opinions),
+      lastPressure: { ...s.memory.lastPressure },
+    },
+  };
   preview.agreements.push(structuredClone(agreement));
   const rejected = tickAgreements(preview, enact, id);
   if (rejected) return rejected;
@@ -286,6 +320,11 @@ export function sign(s: State, id: number, enact: Enact) {
     draft.terms.some((t) => t.op === 'transfer' && t.from === 'player')
   )
     s.trust = Math.min(90, s.trust + 3);
+  remember(s, {
+    audience: 'veyra',
+    kind: 'sign',
+    text: 'You signed: ' + draft.terms.map((t) => describe(s, t)).join('; '),
+  });
   emit(s, { type: 'speech', side: 'player', text: 'I sign these terms.' });
   emit(s, { type: 'speech', side: 'enemy', text: 'You have my seal.' });
   tickAgreements(s, enact);

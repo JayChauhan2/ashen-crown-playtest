@@ -1,3 +1,4 @@
+import { recollection } from '../sim/royal-memory';
 import { correspondent, courtStatus, visibleLetter } from '../sim/courts';
 import { councilSites } from '../sim/diplomacy';
 import { capitals } from '../sim/kingdoms';
@@ -29,6 +30,7 @@ export async function council(s: State, message: string, signal: AbortSignal) {
     treasury: { gold: s.gold, timber: s.timber, stone: s.stone },
     victory: 'Hold three capitals for 45 seconds',
     situation: courtStatus(s, 'veyra'),
+    memory: recollection(s, 'veyra', message || 'attack capture broken'),
     trust: s.trust,
     player: s.model,
     agreement: s.pact,

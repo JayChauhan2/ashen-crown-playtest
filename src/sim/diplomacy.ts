@@ -1,3 +1,4 @@
+import { remember } from './royal-memory';
 import { annex } from './kingdoms';
 import { clamp, other } from './data';
 import { emit } from './state';
@@ -160,6 +161,14 @@ export function diplomacyTick(s: State) {
     say(s, 'My offer has expired.');
   }
   if (s.pact && s.tick >= s.pact.until) {
+    remember(s, {
+      kind: 'kept',
+      audience: 'veyra',
+      text:
+        s.pact.kind === 'pledge'
+          ? 'You honored your pledge over ' + s.pact.site + '.'
+          : 'You honored the ceasefire with Veyra.',
+    });
     if (s.pact.kind === 'pledge') {
       s.gold.player += 50;
       s.trust = clamp(s.trust + 12, 0, 100);

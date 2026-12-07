@@ -1,3 +1,4 @@
+import type { Region } from '../sim/courts';
 import { ARMY_CAP, distance, MATERIAL_COST, other, STATS } from '../sim/data';
 import type { Command, Frame, Kind, PlayerModel, Side, State } from '../sim/types';
 
@@ -16,12 +17,18 @@ export function rivalOrders(s: State, side: Side = 'enemy'): Command[] {
   const keep = s.sites.find((t) => t.kind === 'keep' && t.owner === side)!;
   if (!keep) return commands;
   const independentCount = s.sites.filter((t) => t.kind === 'seat' && t.owner === 'neutral').length;
+  const profile = side === 'enemy' && !s.options.legacyMemory ? s.memory.opinions.veyra : undefined;
+  const expectsRaids =
+    !!profile && profile.attacks >= 4 && profile.attacks / Math.max(1, profile.orders) > 0.55;
   const defending = enemies.filter((u) => distance(u, keep) < 14).length;
   const preferred: Kind[] = !units.some((u) => u.kind === 'commander')
     ? ['commander', 'warden', 'kiln', 'moth']
-    : independentCount && !defending && units.filter((u) => u.kind === 'moth').length < 2
+    : independentCount &&
+        !defending &&
+        (!expectsRaids || units.some((u) => u.kind === 'kiln')) &&
+        units.filter((u) => u.kind === 'moth').length < 2
       ? ['moth', 'warden', 'kiln']
-      : (defending >= 2 || enemies.length > 5) &&
+      : (expectsRaids || defending >= 2 || enemies.length > 5) &&
           units.filter((u) => u.kind === 'kiln').length < units.length * 0.4
         ? ['kiln', 'warden', 'moth']
         : ['warden', 'kiln', 'moth'];
@@ -68,7 +75,11 @@ export function rivalOrders(s: State, side: Side = 'enemy'): Command[] {
     .filter(
       (t) =>
         t.kind !== 'keep' &&
-        (t.owner !== side || (anticipatesPressure && enemies.some((u) => distance(u, t) < 10))),
+        (t.owner !== side ||
+          (anticipatesPressure && enemies.some((u) => distance(u, t) < 10)) ||
+          (t.kind === 'seat' &&
+            (profile?.fronts[t.id as Region] ?? 0) >= 3 &&
+            enemies.some((u) => distance(u, t) < 15))),
     )
     .sort((a, b) => {
       const cost = (t: typeof a) => {
@@ -87,7 +98,8 @@ export function rivalOrders(s: State, side: Side = 'enemy'): Command[] {
                 (t.kind === 'quarry' && s.stone[side] < 8)
               ? 9
               : 0) -
-          (anticipatesPressure && t.owner === side ? 5 : 0) +
+          (anticipatesPressure && t.owner === side ? 5 : 0) -
+          (t.kind === 'seat' ? Math.min(2, (profile?.fronts[t.id as Region] ?? 0) * 0.5) : 0) +
           preference * 2
         );
       };

@@ -42,8 +42,9 @@
 - [x] Freeform letters, negotiable multi-clause drafts, signatures, timed obligations and conditional shipments.
 - [x] Six named rulers with 3D portraits, private and public letters, local court treasuries, negotiated accession, and signed exchanges of living companies. Rulers assess battlefield strength, capital pressure and past dealings when bargaining.
 - [x] Battlefield place inspection and visible company roles.
-- [ ] Explicit rumor verification and richer memories of prior negotiations.
-- [ ] Rival memories with named events and a player-visible reset control.
+- [x] Each ruler remembers public orders, private correspondence and treaty outcomes across battles in the same browser. Relevant evidence informs letters, prices, accession and Veyra’s field plans.
+- [ ] Explicit rumor verification.
+- [ ] A player-visible control to clear royal memories.
 - [ ] Neutral raiders and defended supply caravans; all spawns warned and killable.
 - [ ] Weather with visible rules affecting both sides.
 - [ ] Two or three concise encounters with actual tradeoffs.
