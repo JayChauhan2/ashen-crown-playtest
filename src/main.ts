@@ -14,7 +14,7 @@ let state: State, field: Battlefield, hud: HUD;
 let selected = new Set<string>(),
   paused = true,
   started = false,
-  highQuality = true,
+  highQuality: boolean | undefined,
   saved = false;
 let school: FieldSchool | undefined;
 let mode: '' | 'move' | 'attack' | 'rally' = '';
@@ -213,6 +213,7 @@ function setup(seed = 17, quickStart = false, practice = false) {
     hud.root.classList.add('practice');
     hud.$('#atlas-open').addEventListener('click', () => school?.observe('atlas'));
   }
+  highQuality ??= !field.softwareRendering;
   field.quality(highQuality);
   attachInput();
   if (quickStart) hud.$('#begin').click();

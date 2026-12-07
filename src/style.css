@@ -2060,3 +2060,35 @@ kbd {
     margin: 3px 0;
   }
 }
+
+/* Keep battlefield tools in the same smoked-wood palette as the village eaves. */
+.top-right,
+.map-panel {
+  color: #fff2d2;
+  background: linear-gradient(140deg, #2d3e34f5, #202f27ed);
+  border: 1px solid #ac986e99;
+  border-radius: 7px;
+  box-shadow: 0 3px 9px #18231642;
+}
+.top-right .purse b,
+.top-right .purse small,
+.top-right time,
+.map-panel .map-foot,
+.map-panel .map-foot button {
+  color: #f1e1bd;
+}
+.top-right .top-tools button,
+.map-panel .panel-heading button {
+  background: #425346;
+  border-color: #897d5d;
+}
+.scoreboard,
+.chat-heading,
+.command-panel {
+  background: linear-gradient(115deg, #293b30f7, #1f3029f2);
+  border-color: #867956;
+}
+.recruits > button {
+  background: linear-gradient(160deg, #50644e, #304238);
+  border-color: #74816b;
+}

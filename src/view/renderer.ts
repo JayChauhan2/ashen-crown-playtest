@@ -22,6 +22,7 @@ export class Battlefield {
   readonly scene = new T.Scene();
   readonly camera = new T.OrthographicCamera(-50, 50, 33, -33, 0.1, 250);
   readonly renderer: T.WebGLRenderer;
+  readonly softwareRendering: boolean;
   readonly audio = new AudioDirector();
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
@@ -45,8 +46,8 @@ export class Battlefield {
   private intention: T.Mesh;
   private pathLine: T.Line;
   private signature = '';
-  pan = { x: -16, z: 2 };
-  zoom = 1.22;
+  pan = { x: -23, z: 3 };
+  zoom = 1.72;
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
     readonly host: HTMLElement,
@@ -54,12 +55,19 @@ export class Battlefield {
     readonly inspect: (id: string) => void,
   ) {
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const gl = this.renderer.getContext();
+    const gpu = gl.getExtension('WEBGL_debug_renderer_info');
+    this.softwareRendering =
+      !!gpu &&
+      /swiftshader|llvmpipe|software rasterizer/i.test(
+        gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL),
+      );
     this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = T.PCFShadowMap;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.35;
+    this.renderer.toneMappingExposure = 1.04;
     host.append(this.renderer.domElement);
     this.renderer.domElement.setAttribute(
       'aria-label',
@@ -70,10 +78,10 @@ export class Battlefield {
     this.overlay.className = 'world-labels';
     host.append(this.overlay);
     this.scene.background = new T.Color(0xc6dce3);
-    this.scene.fog = new T.FogExp2(0xc6dce3, 0.003);
-    this.scene.add(new T.HemisphereLight(0xfff5d7, 0xa4b798, 2.1));
-    const sun = new T.DirectionalLight(0xffd6a0, 3.5);
-    sun.position.set(-28, 48, -24);
+    this.scene.fog = new T.FogExp2(0xc6dce3, 0.0018);
+    this.scene.add(new T.HemisphereLight(0xe4f0ff, 0x879277, 1.18));
+    const sun = new T.DirectionalLight(0xffe9bd, 2.85);
+    sun.position.set(-32, 46, 28);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, {
@@ -87,10 +95,10 @@ export class Battlefield {
     sun.shadow.bias = -0.0007;
     sun.shadow.normalBias = 0.12;
     this.scene.add(sun);
-    const rim = new T.DirectionalLight(0x74cadd, 1.3);
+    const rim = new T.DirectionalLight(0xb0d5ee, 0.64);
     rim.position.set(20, 15, 30);
     this.scene.add(rim);
-    this.world = makeWorld(this.scene, state.seed);
+    this.world = makeWorld(this.scene, state.seed, state.sites);
     this.army = createArmy(this.scene);
     this.atmosphere = atmosphere(this.scene, state.sites);
     for (const site of state.sites) {
@@ -166,7 +174,7 @@ export class Battlefield {
     this.scene.add(this.pathLine);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new T.Vector2(1280, 720), 0.35, 0.4, 1.1);
+    this.bloom = new UnrealBloomPass(new T.Vector2(1280, 720), 0.17, 0.4, 1.2);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.observer = new ResizeObserver(() => this.resize());
@@ -190,7 +198,7 @@ export class Battlefield {
     this.focus({ x: this.pan.x + dx, z: this.pan.z + dz });
   }
   zoomBy(amount: number) {
-    this.zoom = clamp(this.zoom + amount, 0.7, 2.5);
+    this.zoom = clamp(this.zoom + amount, 0.7, 4.5);
   }
   worldAt(clientX: number, clientY: number): Pos | null {
     const r = this.renderer.domElement.getBoundingClientRect();
@@ -297,7 +305,7 @@ export class Battlefield {
   update(s: State, selection: Set<string>, dt: number, paused: boolean, alpha: number) {
     if (!paused) this.time += dt;
     this.camera.zoom = this.zoom;
-    this.camera.position.set(this.pan.x + 17, 58, this.pan.z + 48);
+    this.camera.position.set(this.pan.x + 19, 50, this.pan.z + 50);
     this.camera.lookAt(this.pan.x, 0, this.pan.z);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
@@ -366,10 +374,10 @@ export class Battlefield {
       label.classList.toggle('capturing', site.capture > 0);
       (label.querySelector('em') as HTMLElement).style.width =
         `${site.kind === 'keep' ? (site.hp / site.maxHp) * 100 : (site.capture / 8) * 100}%`;
-      this.labelAt(label, site, site.kind === 'keep' ? 9.6 : site.kind === 'seat' ? 5.8 : 4);
+      this.labelAt(label, site, site.kind === 'keep' ? 9.6 : site.kind === 'seat' ? 7.2 : 4);
       label.classList.toggle(
         'minor-site',
-        site.kind !== 'keep' && site.kind !== 'seat' && !site.capture && this.zoom < 1.35,
+        site.kind !== 'keep' && site.kind !== 'seat' && !site.capture && this.zoom < 2.45,
       );
     }
     for (const [id, bar] of this.bars)
@@ -502,11 +510,15 @@ export class Battlefield {
       }
     }
     this.renderer.info.reset();
-    this.composer.render();
+    if (this.bloom.enabled) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
   }
   quality(high: boolean) {
+    this.world.quality(high);
     this.bloom.enabled = high;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.5 : 1));
+    this.renderer.setPixelRatio(
+      Math.min(devicePixelRatio, high ? 1.5 : this.softwareRendering ? 0.85 : 1),
+    );
     this.renderer.shadowMap.enabled = high;
     this.resize();
   }

@@ -19,6 +19,7 @@
 - [x] Five distinct kingdom benefits, capital development and replayable council choices to seek alliances or invest in industry.
 - [x] State frames, player observations, tension phases and bounded event director.
 - [x] Warned, contestable supply caches; validation, budget, cooldown, rejection logs and outcome windows.
+- [x] Timber-framed village architecture, tiled roofs, planted fields, layered woodland, a flowing creek and a closer inspection camera.
 - [x] Original procedural 3D battlefield: masonry, woodland, field camps, rocks, roads, ruins, banners, wind towers, smoke, sparks, firepots, instanced troops and bloom.
 - [x] Procedural sound cues, ambient audio, mute, reduced motion and performance mode.
 - [x] Seven hands-on battlefield lessons with protected practice and an explicit fresh battle start.

@@ -1,4 +1,13 @@
-import { capitals, borders, district } from '../sim/kingdoms';
+import {
+  growWoodland,
+  paintValley,
+  plantFields,
+  watercourse,
+  meadow,
+  riverbank,
+} from './countryside';
+import { cottage, bakeBuildings, tiledRoof, surfaceMap } from './settlements';
+import { capitals, borders } from '../sim/kingdoms';
 import * as T from 'three';
 import { elevation } from '../sim/data';
 import type { Site } from '../sim/types';
@@ -7,38 +16,8 @@ export const material = (color: number, roughness = 0.8, metalness = 0.1) =>
   new T.MeshStandardMaterial({ color, roughness, metalness });
 export const stone = material(0xb5a798),
   trim = material(0x8b8c80),
-  roof = material(0x476779, 0.6, 0.35),
+  roof = material(0xc0ccd0, 0.85, 0.07),
   gold = material(0xb89248, 0.35, 0.7);
-function masonry() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const c = canvas.getContext('2d')!;
-  c.fillStyle = '#5f6763';
-  c.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 8; row++)
-    for (let col = -1; col < 5; col++) {
-      const x = col * 64 + (row % 2) * 32,
-        y = row * 32;
-      const value = 115 + ((row * 17 + col * 31) % 35);
-      c.fillStyle = `rgb(${value},${value + 4},${value + 2})`;
-      c.fillRect(x + 2, y + 2, 60, 28);
-      c.fillStyle = '#c1c0af55';
-      c.fillRect(x + 3, y + 2, 58, 2);
-      c.fillStyle = '#1d2b2c50';
-      c.fillRect(x + 3, y + 27, 58, 3);
-      c.strokeStyle = '#35464255';
-      c.beginPath();
-      c.moveTo(x + 30, y + 2);
-      c.lineTo(x + 25, y + 10);
-      c.lineTo(x + 34, y + 14);
-      c.stroke();
-    }
-  const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = T.RepeatWrapping;
-  texture.repeat.set(2, 2);
-  return texture;
-}
 const box = new T.BoxGeometry(1, 1, 1),
   cylinder = new T.CylinderGeometry(1, 1, 1, 8),
   cone = new T.ConeGeometry(1, 1, 8);
@@ -64,6 +43,7 @@ export function piece(
 export function makeSite(site: Site) {
   const g = new T.Group();
   g.position.set(site.x, elevation(site.x, site.z), site.z);
+  roof.map = tiledRoof(1).map;
   const team = material(COLORS[site.owner], 0.5, 0.25);
   const glow = new T.MeshStandardMaterial({
     color: COLORS[site.owner],
@@ -77,7 +57,7 @@ export function makeSite(site: Site) {
     new T.MeshBasicMaterial({
       color: COLORS[site.owner],
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.21,
       side: T.DoubleSide,
       depthWrite: false,
     }),
@@ -126,23 +106,51 @@ export function makeSite(site: Site) {
     }
     for (const z of [-1.7, 0, 1.7])
       for (const x of [-3.56, 3.56]) piece(g, box, team, x, 2.3, z, 0.07, 1.4, 0.6);
+    const ward = new T.Group();
+    cottage(ward, -5.15, -0.95, 0.27, 1.05, 0);
+    cottage(ward, -4.9, 2.45, 0.07, 0.81, 1);
+    cottage(ward, 4.7, 1.5, -0.45, 0.9, 0);
+    g.add(ward);
   } else if (site.kind === 'seat') {
     const capital = capitals.find((c) => c.id === site.id)!;
-    const tile = material(capital.tint);
-    const palace = site.id === 'glasscourt' ? new T.OctahedronGeometry(1) : cone;
-    piece(g, cylinder, stone, 0, 0.6, 0, 2.3, 1.2, 2.3);
-    piece(g, box, trim, 0, 1.9, 0, 2.5, 2.9, 2.3);
-    piece(g, palace, tile, 0, 3.9, 0, 2, 2.2, 1.9);
-    for (let i = 0; i < 7; i++) {
-      const a = (i * Math.PI * 2) / 7 + 0.24,
-        x = 2.65 * Math.cos(a),
-        z = 2.65 * Math.sin(a);
-      piece(g, box, stone, x, 0.65, z, 1.3, 1.3, 1.1).rotation.y = -a;
-      piece(g, cone, tile, x, 1.52, z, 1.04, 1, 1.07).rotation.y = -a;
+    const village = new T.Group();
+    cottage(village, 0, 0, 0.18, 1.38, capitals.indexOf(capital) % 3);
+    const towerX = -0.9,
+      towerZ = -0.72;
+    piece(g, box, stone, towerX, 2.45, towerZ, 1.45, 4.9, 1.45);
+    piece(g, box, trim, towerX, 4.54, towerZ, 1.68, 0.17, 1.68);
+    piece(g, box, material(0x383932), towerX, 4.38, towerZ + 0.74, 0.55, 0.62, 0.09);
+    piece(
+      g,
+      cone,
+      tiledRoof(capitals.indexOf(capital) % 3),
+      towerX,
+      5.46,
+      towerZ,
+      1.44,
+      1.65,
+      1.44,
+    );
+    banner.position.y = 6.2;
+    flag.position.y = 6.2;
+    banner.position.x = towerX;
+    flag.position.x = towerX - 0.48;
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5 + 0.24;
+      cottage(
+        village,
+        3.55 * Math.cos(a),
+        3.55 * Math.sin(a),
+        Math.PI * 1.5 - a,
+        0.76 + (i % 2) * 0.14,
+        (capitals.indexOf(capital) + (i % 2)) % 3,
+      );
     }
+    g.add(village);
   } else if (site.kind === 'mill') {
-    piece(g, box, stone, 0, 0.9, 0, 2.5, 1.8, 1.9);
-    piece(g, cone, roof, 0, 2, 0, 2.1, 1.1, 1.8);
+    const lodge = new T.Group();
+    cottage(lodge, 0, 0, 0, 1.05, 2);
+    g.add(lodge);
     for (let i = 0; i < 4; i++)
       piece(
         g,
@@ -180,7 +188,7 @@ export function makeSite(site: Site) {
     piece(
       g,
       box,
-      new T.MeshStandardMaterial({ color: 0xffac52, emissive: 0xff6a1b, emissiveIntensity: 3 }),
+      new T.MeshStandardMaterial({ color: 0xffac52, emissive: 0xff6a1b, emissiveIntensity: 1.35 }),
       0,
       0.9,
       1.51,
@@ -206,67 +214,37 @@ export function makeSite(site: Site) {
         1,
       );
   }
+  // Ownership and cloth update at runtime. The rest can be drawn in material batches.
+  g.remove(banner, ring);
+  bakeBuildings(g);
+  g.add(banner, ring);
   g.userData = { id: site.id, team, glow, ring, banner };
   return g;
 }
 
-export function makeWorld(scene: T.Scene, seed: number) {
+export function makeWorld(scene: T.Scene, seed: number, sites: Site[]) {
   let n = seed;
   const rnd = () => {
     n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
     return n / 4294967296;
   };
-  stone.map = masonry();
-  stone.color.setHex(0xe2d0a9);
+  stone.map = surfaceMap('medieval_blocks_03');
+  stone.map.repeat.set(2, 2);
+  stone.color.setHex(0xe1d7bc);
   stone.needsUpdate = true;
-  const textureCanvas = document.createElement('canvas');
-  textureCanvas.width = textureCanvas.height = 256;
-  const ctx = textureCanvas.getContext('2d')!;
-  ctx.fillStyle = '#c0c794';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 16000; i++) {
-    const l = 120 + rnd() * 90;
-    ctx.fillStyle = `rgba(${l},${l + 9},${l + 3},.22)`;
-    ctx.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 2);
-  }
-  const texture = new T.CanvasTexture(textureCanvas);
-  texture.wrapS = texture.wrapT = T.RepeatWrapping;
-  texture.repeat.set(15, 11);
-  texture.colorSpace = T.SRGBColorSpace;
+  const texture = paintValley(sites, rnd);
   const terrain = new T.PlaneGeometry(180, 140, 180, 140);
   terrain.rotateX(-Math.PI / 2);
   const vertices = terrain.attributes.position;
-  const colors: number[] = [];
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i),
-      z = vertices.getZ(i);
-    vertices.setY(i, elevation(x, z));
-    const path = Math.min(Math.abs(z - 9 * Math.sin(x * 0.08)), Math.abs(z + x * 0.52));
-    const biome = district({ x, z }).id;
-    const soil =
-      biome === 'redreach'
-        ? 0xba8267
-        : biome === 'elderfen'
-          ? 0x65845c
-          : biome === 'saltmere'
-            ? 0xd1ca99
-            : biome === 'highmere'
-              ? 0x8a9c77
-              : 0x9baa8e;
-    const c = new T.Color(path < 1.6 ? 0xd5b87f : soil).lerp(
-      new T.Color(0xc7bd74),
-      0.22 + 0.18 * Math.sin(x * 0.23 + z * 0.17),
-    );
-    colors.push(c.r, c.g, c.b);
-  }
-  terrain.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  for (let i = 0; i < vertices.count; i++)
+    vertices.setY(i, elevation(vertices.getX(i), vertices.getZ(i)));
   terrain.computeVertexNormals();
-  const ground = new T.Mesh(
-    terrain,
-    new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 1, color: 0xc7c6ad }),
-  );
+  const ground = new T.Mesh(terrain, new T.MeshStandardMaterial({ map: texture, roughness: 1 }));
   ground.receiveShadow = true;
   scene.add(ground);
+  const updateWater = watercourse(scene, rnd);
+  growWoodland(scene, sites, rnd);
+  plantFields(scene, rnd);
   for (const cap of capitals) {
     const loop = borders(cap),
       points: T.Vector3[] = [];
@@ -285,54 +263,16 @@ export function makeWorld(scene: T.Scene, seed: number) {
         dashSize: 0.58,
         gapSize: 0.38,
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.25,
       }),
     );
     line.computeLineDistances();
     scene.add(line);
   }
   // Instanced woodland and escarpments: rich silhouettes at a small draw-call cost.
-  const trunks = new T.InstancedMesh(
-    new T.CylinderGeometry(0.15, 0.25, 2, 5),
-    material(0x342e29),
-    430,
-  );
-  const leaves = new T.InstancedMesh(new T.IcosahedronGeometry(1.25, 0), material(0xf6eebb), 1290);
-  const rocks = new T.InstancedMesh(new T.DodecahedronGeometry(1, 0), material(0x354348), 160);
   const dummy = new T.Object3D();
-  let trees = 0,
-    rockCount = 0;
-  for (let i = 0; i < 900; i++) {
-    const x = (rnd() - 0.5) * 112,
-      z = (rnd() - 0.5) * 82;
-    const fringe = Math.abs(z) > 29 || Math.abs(x) > 46;
-    const grove = Math.abs(x) > 12 && Math.abs(x) < 23 && Math.abs(z) > 24;
-    if ((!fringe && !grove) || Math.abs(x) < 7 || trees >= 430) continue;
-    const scale = 0.7 + rnd() * 1.4,
-      y = elevation(x, z);
-    dummy.position.set(x, y + scale, z);
-    dummy.scale.set(scale, scale, scale);
-    dummy.rotation.set(0, rnd() * 6, 0);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(trees, dummy.matrix);
-    for (let tier = 0; tier < 3; tier++) {
-      const angle = trees * 2.4 + tier * 2.1;
-      dummy.position.set(
-        x + Math.cos(angle) * scale * 0.6,
-        y + (2.2 + tier * 0.65) * scale,
-        z + Math.sin(angle) * scale * 0.6,
-      );
-      const size = scale * (1 - tier * 0.2);
-      dummy.scale.set(size * 1.35, size, size * 1.2);
-      dummy.updateMatrix();
-      leaves.setMatrixAt(trees * 3 + tier, dummy.matrix);
-      leaves.setColorAt(
-        trees * 3 + tier,
-        new T.Color().setHSL(0.205 + rnd() * 0.07, 0.52, 0.12 + rnd() * 0.14),
-      );
-    }
-    trees++;
-  }
+  const rocks = new T.InstancedMesh(new T.DodecahedronGeometry(1, 0), material(0x686f60), 160);
+  let rockCount = 0;
   for (let i = 0; i < 160; i++) {
     const x = (rnd() < 0.5 ? -1 : 1) * (8 + rnd() * 48),
       z = (rnd() < 0.5 ? -1 : 1) * (33 + rnd() * 9);
@@ -342,62 +282,11 @@ export function makeWorld(scene: T.Scene, seed: number) {
     dummy.updateMatrix();
     rocks.setMatrixAt(rockCount++, dummy.matrix);
   }
-  trunks.count = trees;
-  leaves.count = trees * 3;
   rocks.count = rockCount;
-  for (const mesh of [trunks, leaves, rocks]) {
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-  }
-  const grasses = new T.InstancedMesh(new T.ConeGeometry(0.18, 0.55, 3), material(0x596647), 2400);
-  let grassCount = 0;
-  for (let i = 0; i < 2400; i++) {
-    const x = (rnd() - 0.5) * 92,
-      z = (rnd() - 0.5) * 62;
-    if (
-      Math.abs(x) < 6 ||
-      Math.abs(z) < 2.1 ||
-      Math.abs(Math.sin(x * 0.16) * Math.cos(z * 0.14)) < 0.25
-    )
-      continue;
-    dummy.position.set(x, elevation(x, z) + 0.2, z);
-    dummy.rotation.set(0, rnd() * 6, rnd() * 0.2);
-    dummy.scale.set(0.7 + rnd(), 0.6 + rnd() * 1.2, 0.7 + rnd());
-    dummy.updateMatrix();
-    grasses.setMatrixAt(grassCount, dummy.matrix);
-    grasses.setColorAt(
-      grassCount++,
-      new T.Color().setHSL(0.19 + rnd() * 0.12, 0.18, 0.25 + rnd() * 0.2),
-    );
-  }
-  grasses.count = grassCount;
-  scene.add(grasses);
-  // Terraced wheat fields and tilted standing stones mark the valley approaches.
-  for (const side of [-1, 1]) {
-    for (let row = 0; row < 12; row++) {
-      const x = side * (24 + row * 0.48),
-        z = side * 10;
-      piece(
-        scene,
-        box,
-        material(row % 2 ? 0xc99f41 : 0xe3bf57),
-        x,
-        elevation(x, z) + 0.25,
-        z,
-        0.35,
-        0.45,
-        4.5,
-      );
-    }
-    for (let i = 0; i < 9; i++) {
-      const a = (i * Math.PI) / 8;
-      const x = side * (12 + 7 * Math.cos(a)),
-        z = side * (19 + 4 * Math.sin(a));
-      piece(scene, box, stone, x, elevation(x, z) + 1, z, 0.65, 2 + (i % 3), 0.9).rotation.z =
-        0.16 * Math.cos(i);
-    }
-  }
+  rocks.castShadow = rocks.receiveShadow = true;
+  scene.add(rocks);
+  const meadowGrass = meadow(scene, rnd, sites);
+  riverbank(scene, rnd);
   // Wind towers on the chalk downs carry turning cloth sails.
   const sails: T.Group[] = [];
   for (const [x, z] of [
@@ -456,7 +345,11 @@ export function makeWorld(scene: T.Scene, seed: number) {
     return { bird, left, right };
   });
   return {
+    quality(high: boolean) {
+      meadowGrass.visible = high;
+    },
     update(time: number) {
+      updateWater(time);
       sails.forEach((s, i) => (s.rotation.z = time * 0.46 + i));
       ravens.forEach(({ bird, left, right }, i) => {
         const angle = time * 0.19 + i * 1.37;

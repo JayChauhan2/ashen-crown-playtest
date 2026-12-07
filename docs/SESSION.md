@@ -8,7 +8,7 @@ Read `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, and `docs/ROADMAP.md`. Ch
 
 ## Current game
 
-The current battle is The Five Kingdoms. Players can conquer capitals, secure alliances, build markets or foundries and negotiate for timber or territory. Each kingdom grants a different benefit to its owner. Losing the majority resets the victory timer. Army rendering interpolates poses between referee ticks. The company dock uses portraits baked from the battlefield models. All gameplay runs through a deterministic referee outside the renderer. Visuals are original procedural Three.js assets; no external asset bundle is needed.
+The current battle is The Five Kingdoms. Players can conquer capitals, secure alliances, build markets or foundries and negotiate for timber or territory. Each kingdom grants a different benefit to its owner. Losing the majority resets the victory timer. Army rendering interpolates poses between referee ticks. The company dock uses portraits baked from the battlefield models. All gameplay runs through a deterministic referee outside the renderer. Three.js builds the settlements and terrain locally. The repository includes the surface textures and their credits in public/materials.
 
 Run `npm run play`, open `http://127.0.0.1:5180`. This is its own port and repository. `npm run check`, `npm run simulate -- 1000`, `npm run test:browser`, and `npm run replay -- path.json` are the verification tools.
 
